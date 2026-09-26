@@ -9,6 +9,7 @@ describe("loadConfig", () => {
       port: 4747,
       dataDir: resolve("./data"),
       logLevel: "info",
+      musicDirs: [],
     });
   });
 
@@ -18,12 +19,14 @@ describe("loadConfig", () => {
       MELOMANO_PORT: "8080",
       MELOMANO_DATA_DIR: "/var/lib/melomano",
       MELOMANO_LOG_LEVEL: "debug",
+      MELOMANO_MUSIC_DIRS: "/music:/mnt/more: :/music",
     });
     expect(config).toEqual({
       host: "127.0.0.1",
       port: 8080,
       dataDir: "/var/lib/melomano",
       logLevel: "debug",
+      musicDirs: ["/music", "/mnt/more"],
     });
   });
 

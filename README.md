@@ -2,7 +2,7 @@
 
 Servidor self-hosted para gestionar y reproducir una biblioteca de música local, con cliente web y app Android (con reproducción offline).
 
-> Estado: **Milestone 0**, el esqueleto del proyecto. Todavía no hay scanner, API de biblioteca, web ni Android.
+> Estado: **Milestone 1**. El scanner arma la biblioteca en SQLite. Todavía no hay API de biblioteca, web ni Android.
 
 ## Requisitos
 
@@ -13,7 +13,7 @@ Servidor self-hosted para gestionar y reproducir una biblioteca de música local
 
 ```sh
 npm install
-npm test          # tests del server
+npm test          # tests del M0
 npm run lint      # Biome (lint + formato)
 npm run typecheck
 npm run dev       # server en modo watch en http://localhost:4747
@@ -26,11 +26,26 @@ curl http://localhost:4747/api/health
 # {"status":"ok","version":"0.1.0"}
 ```
 
+## Escanear la biblioteca
+
+```sh
+MELOMANO_MUSIC_DIRS=/ruta/a/musica npm run scan
+```
+
+Se pueden indicar varias carpetas separadas por `:`, y conviene usar rutas absolutas. El primer scan lee todos los archivos. Los siguientes solo procesan los archivos nuevos o modificados y eliminan los que ya no están. Al final se muestra un resumen:
+
+```text
+Done: 12345 files in 42.0s — 120 added, 3 updated, 2 removed, 12220 unchanged, 1 errors
+```
+
+Los archivos que no se pueden leer se informan como `warning` y no cortan el scan. Si una carpeta no existe o no se puede leer (por ejemplo, un disco desmontado), sus canciones no se eliminan de la biblioteca.
+
 Para producción:
 
 ```sh
 npm run build
 npm start
+node apps/server/dist/cli.js scan   # desde apps/server si se usa un DATA_DIR relativo
 ```
 
 ## Configuración
@@ -42,6 +57,7 @@ Se configura con variables de entorno. Opcionalmente se pueden poner en un archi
 | `MELOMANO_HOST` | `0.0.0.0` | Interfaz donde escucha el server |
 | `MELOMANO_PORT` | `4747` | Puerto HTTP |
 | `MELOMANO_DATA_DIR` | `./data` | Base de datos y archivos derivados. Una ruta relativa se resuelve desde `apps/server` |
+| `MELOMANO_MUSIC_DIRS` | (vacío) | Carpetas de música separadas por `:`. Es obligatoria para `scan` |
 | `MELOMANO_LOG_LEVEL` | `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent` |
 
 ## Estructura
@@ -56,7 +72,7 @@ docs/            arquitectura y registro de decisiones
 ## Roadmap
 
 - [x] M0: esqueleto del proyecto
-- [ ] M1: esquema de biblioteca y scanner (CLI)
+- [x] M1: esquema de biblioteca y scanner (CLI)
 - [ ] M2: API de lectura de la biblioteca
 - [ ] M3: búsqueda (SQLite FTS5)
 - [ ] M4: streaming y artwork

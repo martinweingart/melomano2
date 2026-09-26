@@ -8,6 +8,7 @@
     "dev": "tsx watch --env-file-if-exists=../../.env src/main.ts",
     "build": "tsc -p tsconfig.build.json",
     "start": "node --env-file-if-exists=../../.env dist/main.js",
+    "scan": "tsx --env-file-if-exists=../../.env src/cli.ts scan",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
@@ -20,6 +21,7 @@
   },
   "dependencies": {
     "better-sqlite3": "^13.0.3",
-    "fastify": "^5.12.5"
+    "fastify": "^5.12.5",
+    "music-metadata": "^11.16.1"
   }
 }

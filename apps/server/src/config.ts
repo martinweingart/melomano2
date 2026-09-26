@@ -1,4 +1,4 @@
-import { resolve } from "node:path";
+import { delimiter, resolve } from "node:path";
 
 export const LOG_LEVELS = ["fatal", "error", "warn", "info", "debug", "trace", "silent"] as const;
 export type LogLevel = (typeof LOG_LEVELS)[number];
@@ -9,6 +9,8 @@ export interface Config {
   /** Absolute path where the database and derived files (artwork) are stored. */
   dataDir: string;
   logLevel: LogLevel;
+  /** Absolute paths of the folders to scan for music. */
+  musicDirs: string[];
 }
 
 export class ConfigError extends Error {}
@@ -35,13 +37,36 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     );
   }
 
+  const musicDirs = [
+    ...new Set(
+      (env.MELOMANO_MUSIC_DIRS ?? "")
+        .split(delimiter)
+        .map((dir) => dir.trim())
+        .filter((dir) => dir !== "")
+        .map((dir) => resolve(dir)),
+    ),
+  ];
+
   if (errors.length > 0) {
     throw new ConfigError(`Invalid configuration:\n  - ${errors.join("\n  - ")}`);
   }
 
-  return { host, port, dataDir, logLevel: rawLogLevel as LogLevel };
+  return { host, port, dataDir, logLevel: rawLogLevel as LogLevel, musicDirs };
 }
 
 function isLogLevel(value: string): value is LogLevel {
   return (LOG_LEVELS as readonly string[]).includes(value);
+}
+
+/** Loads the config for an entry point, exiting with a readable message if it is invalid. */
+export function loadConfigOrExit(): Config {
+  try {
+    return loadConfig();
+  } catch (error) {
+    if (error instanceof ConfigError) {
+      console.error(error.message);
+      process.exit(1);
+    }
+    throw error;
+  }
 }

@@ -18,6 +18,7 @@ Archivos de música ──► Melómano Server (Node + SQLite) ──► REST AP
 ```text
 apps/server/src/
 ├── main.ts              # arranque HTTP
+├── cli.ts               # comandos: scan
 ├── config.ts            # variables de entorno, validadas al iniciar
 ├── version.ts
 ├── db/
@@ -25,7 +26,10 @@ apps/server/src/
 │   ├── migrate.ts       # runner basado en PRAGMA user_version
 │   └── migrations/      # lista ordenada; nunca editar una ya publicada
 ├── http/app.ts          # instancia Fastify, formato de errores, registro de módulos
-└── modules/             # (a partir de M1) library, scanner, search, artwork, stream, playlists
+└── modules/
+    ├── library/         # normalize.ts (claves de identidad), repository.ts (escrituras)
+    └── scanner/         # walk.ts (recorrido), metadata.ts (tags → modelo), scanner.ts (orquestación)
+                         # próximos: search, artwork, stream, playlists
 ```
 
 Reglas:
@@ -34,13 +38,20 @@ Reglas:
 - El SQL se escribe a mano. No se usa ORM.
 - Formato de error uniforme: `{ "error": { "code": string, "message": string } }`.
 
-## Esquema de datos (borrador para M1+)
+## Esquema de datos
 
-- `artists(id, name, name_key UNIQUE, sort_name, musicbrainz_id)`
-- `albums(id, title, title_key, artist_id → album artist, year, cover_hash, musicbrainz_id, UNIQUE(artist_id, title_key))`
+Implementado en la migración `001_library`:
+
+- `artists(id, name, name_key, sort_name, musicbrainz_id)`
+- `albums(id, title, title_key, artist_id → album artist, musicbrainz_id)`
 - `tracks(id, path UNIQUE, file_size, file_mtime_ms, title, artist_id, album_id, track_number, disc_number, year, duration_ms, codec, container, bitrate, sample_rate, musicbrainz_id, last_seen_scan, created_at, updated_at)`
 - `genres(id, name, name_key UNIQUE)` y `track_genres(track_id, genre_id)`
-- `scans(id, started_at, finished_at, stats)`
+- `scans(id, started_at, finished_at, status, stats JSON)`
+
+Las fechas son epoch en milisegundos. El año de un álbum no se guarda: se deriva de sus tracks. La unicidad de artistas y álbumes usa índices parciales: el MBID es único si existe y, entre las filas sin MBID, la clave normalizada es única.
+
+Futuro:
+- `albums.cover_hash` (M4)
 - `playlists(id, name, description, created_at, updated_at)` (M5)
 - `playlist_tracks(id, playlist_id, track_id, position, added_at)` (M5). Tiene id propio para que una canción pueda repetirse en una playlist.
 
@@ -48,14 +59,16 @@ Reglas:
 
 **Los IDs son estables:** el scanner actualiza las filas existentes y nunca reconstruye la biblioteca desde cero, porque Android y las playlists dependen de esos IDs.
 
-## Scanner (M1)
+## Scanner
 
-1. Recorre las carpetas configuradas y filtra por extensión (mp3, flac, m4a, ogg, opus, wav).
-2. Si `path + size + mtime` no cambió, no se vuelve a parsear el archivo.
-3. Si el archivo es nuevo o cambió, se parsea con `music-metadata` y se hace upsert en transacciones por lotes.
-4. Los tracks no vistos en el scan se eliminan, **solo si su carpeta raíz fue accesible** (protección ante discos desmontados). Sus entradas de playlist se eliminan en cascada.
+Se ejecuta con `npm run scan` (o `node dist/cli.js scan`). Ver [decisions/0003-scanner.md](decisions/0003-scanner.md).
+
+1. Recorre `MELOMANO_MUSIC_DIRS` filtrando por extensión (mp3, flac, m4a, mp4, aac, ogg, oga, opus, wav). Ignora archivos y carpetas ocultos y no sigue enlaces simbólicos.
+2. Si `path + size + mtime` no cambió, no se vuelve a parsear el archivo; solo se marca como visto.
+3. Si el archivo es nuevo o cambió, se parsea con `music-metadata` (4 archivos en paralelo) y se escribe en transacciones de 500. Un track modificado conserva su id.
+4. Los tracks no vistos se eliminan, **salvo los que están bajo una carpeta que no se pudo leer** (raíz inexistente, disco desmontado, permisos). Los tracks de una carpeta quitada de la configuración sí se eliminan.
 5. Se limpian los álbumes, artistas y géneros que quedaron huérfanos.
-6. Sin tags: el título toma el nombre del archivo y se usan "Unknown Artist" y "Unknown Album". La ruta nunca define artista ni álbum.
+6. Cada ejecución queda registrada en `scans` con su estado y estadísticas.
 
 ## Búsqueda (M3)
 
@@ -75,10 +88,7 @@ Reglas:
 
 ## Testing
 
-- Vitest.
-- SQLite `:memory:` con las migraciones reales; no se hacen mocks de la DB.
-- API vía `app.inject()`.
-- Fixtures de audio chicos commiteados en el repo para el scanner.
+Por decisión del proyecto, desde el M1 no se agregan tests automáticos. Cada milestone se verifica a mano y el procedimiento se documenta. Los tests del M0 (Vitest) siguen en el repo.
 
 ## Decisiones pendientes
 

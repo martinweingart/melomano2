@@ -1,0 +1,204 @@
+import { sep } from "node:path";
+import type { Db } from "../../db/connection.js";
+import { createLibraryWriter, type KnownTrack } from "../library/repository.js";
+import { readTrackTags, type TrackTags } from "./metadata.js";
+import { type AudioFile, walkAudioFiles } from "./walk.js";
+
+const PARSE_CONCURRENCY = 4;
+const WRITE_BATCH_SIZE = 500;
+
+export interface ScanStats {
+  files: number;
+  added: number;
+  updated: number;
+  unchanged: number;
+  removed: number;
+  errors: number;
+  durationMs: number;
+}
+
+export interface ScanLogger {
+  info(message: string): void;
+  warn(message: string): void;
+}
+
+interface Parsed {
+  file: AudioFile;
+  tags: TrackTags;
+  known?: KnownTrack;
+}
+
+export async function scanLibrary(
+  db: Db,
+  roots: readonly string[],
+  log: ScanLogger,
+): Promise<ScanStats> {
+  const startedAt = Date.now();
+  const library = createLibraryWriter(db);
+  const scanId = Number(
+    db.prepare("INSERT INTO scans (started_at, status) VALUES (?, 'running')").run(startedAt)
+      .lastInsertRowid,
+  );
+  const stats: ScanStats = {
+    files: 0,
+    added: 0,
+    updated: 0,
+    unchanged: 0,
+    removed: 0,
+    errors: 0,
+    durationMs: 0,
+  };
+
+  try {
+    const known = library.knownTracks();
+    const unreadable: string[] = [];
+    const toParse: AudioFile[] = [];
+    const unchangedIds: number[] = [];
+
+    for (const root of roots) {
+      log.info(`Scanning ${root}`);
+      const onUnreadable = (path: string, error: unknown) => {
+        unreadable.push(path);
+        log.warn(`Cannot read ${path} (its tracks are kept): ${errorMessage(error)}`);
+      };
+      for await (const file of walkAudioFiles(root, onUnreadable)) {
+        stats.files++;
+        const existing = known.get(file.path);
+        if (existing && existing.fileSize === file.size && existing.fileMtimeMs === file.mtimeMs) {
+          unchangedIds.push(existing.id);
+        } else {
+          toParse.push(file);
+        }
+      }
+    }
+    stats.unchanged = unchangedIds.length;
+    log.info(`Found ${stats.files} audio files, ${toParse.length} new or changed`);
+
+    db.transaction(() => {
+      for (const id of unchangedIds) library.markSeen(id, scanId);
+    })();
+
+    let pending: Parsed[] = [];
+    const flush = db.transaction((batch: Parsed[]) => {
+      for (const { file, tags, known } of batch) {
+        saveParsed(library, file, tags, scanId, known?.id);
+        if (known) stats.updated++;
+        else stats.added++;
+      }
+    });
+
+    let parsed = 0;
+    await forEachConcurrent(toParse, PARSE_CONCURRENCY, async (file) => {
+      const existing = known.get(file.path);
+      try {
+        pending.push({ file, tags: await readTrackTags(file.path), known: existing });
+      } catch (error) {
+        stats.errors++;
+        log.warn(`Cannot parse ${file.path}: ${errorMessage(error)}`);
+        // Keep previously scanned data; the file will be retried next scan.
+        if (existing) library.markSeen(existing.id, scanId);
+      }
+      parsed++;
+      if (pending.length >= WRITE_BATCH_SIZE) {
+        flush(pending);
+        pending = [];
+      }
+      if (parsed % WRITE_BATCH_SIZE === 0) log.info(`Parsed ${parsed}/${toParse.length}`);
+    });
+    flush(pending);
+
+    const isProtected = (path: string) =>
+      unreadable.some((dir) => path === dir || path.startsWith(dir + sep));
+    const toDelete = library.unseenTracks(scanId).filter((t) => !isProtected(t.path));
+    db.transaction(() => {
+      for (const track of toDelete) library.deleteTrack(track.id);
+      library.deleteOrphans();
+    })();
+    stats.removed = toDelete.length;
+
+    stats.durationMs = Date.now() - startedAt;
+    finishScan(db, scanId, "completed", stats);
+    return stats;
+  } catch (error) {
+    stats.durationMs = Date.now() - startedAt;
+    finishScan(db, scanId, "failed", stats);
+    throw error;
+  }
+}
+
+function saveParsed(
+  library: ReturnType<typeof createLibraryWriter>,
+  file: AudioFile,
+  tags: TrackTags,
+  scanId: number,
+  existingId?: number,
+) {
+  const artistId = library.findOrCreateArtist({
+    name: tags.artist,
+    sortName: tags.artistSort,
+    musicbrainzId: tags.artistMbid,
+  });
+  const albumArtistId =
+    tags.albumArtist === tags.artist
+      ? artistId
+      : library.findOrCreateArtist({
+          name: tags.albumArtist,
+          sortName: tags.albumArtistSort,
+          musicbrainzId: tags.albumArtistMbid,
+        });
+  const albumId = library.findOrCreateAlbum({
+    title: tags.album,
+    artistId: albumArtistId,
+    musicbrainzId: tags.albumMbid,
+  });
+  library.saveTrack(
+    {
+      path: file.path,
+      fileSize: file.size,
+      fileMtimeMs: file.mtimeMs,
+      title: tags.title,
+      artistId,
+      albumId,
+      trackNumber: tags.trackNumber,
+      discNumber: tags.discNumber,
+      year: tags.year,
+      durationMs: tags.durationMs,
+      codec: tags.codec,
+      container: tags.container,
+      bitrate: tags.bitrate,
+      sampleRate: tags.sampleRate,
+      musicbrainzId: tags.recordingMbid,
+    },
+    tags.genres,
+    scanId,
+    existingId,
+  );
+}
+
+function finishScan(db: Db, scanId: number, status: "completed" | "failed", stats: ScanStats) {
+  db.prepare("UPDATE scans SET finished_at = ?, status = ?, stats = ? WHERE id = ?").run(
+    Date.now(),
+    status,
+    JSON.stringify(stats),
+    scanId,
+  );
+}
+
+async function forEachConcurrent<T>(
+  items: readonly T[],
+  concurrency: number,
+  fn: (item: T) => Promise<void>,
+) {
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const item = items[next++] as T;
+      await fn(item);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, worker));
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
