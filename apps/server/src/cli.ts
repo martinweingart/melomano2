@@ -4,7 +4,8 @@ import { loadConfigOrExit } from "./config.js";
 import { openDatabase } from "./db/connection.js";
 import { migrate } from "./db/migrate.js";
 import { migrations } from "./db/migrations/index.js";
-import { scanLibrary } from "./modules/scanner/scanner.js";
+import { ScanInProgressError } from "./modules/scanner/lock.js";
+import { startScan } from "./modules/scanner/scanner.js";
 
 const USAGE = `Usage: melomano <command>
 
@@ -28,7 +29,7 @@ if (config.musicDirs.length === 0) {
 const db = openDatabase(join(config.dataDir, "melomano.db"));
 try {
   migrate(db, migrations);
-  const stats = await scanLibrary(db, config.musicDirs, {
+  const stats = await startScan(db, config.dataDir, config.musicDirs, {
     info: (message) => console.log(message),
     warn: (message) => console.warn(`warning: ${message}`),
   });
@@ -37,6 +38,10 @@ try {
       `${stats.added} added, ${stats.updated} updated, ${stats.removed} removed, ` +
       `${stats.unchanged} unchanged, ${stats.errors} errors`,
   );
+} catch (error) {
+  if (!(error instanceof ScanInProgressError)) throw error;
+  console.error(`${error.message}. Try again when it finishes.`);
+  process.exitCode = 1;
 } finally {
   db.close();
 }

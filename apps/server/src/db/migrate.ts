@@ -4,6 +4,8 @@ export interface Migration {
   version: number;
   name: string;
   sql: string;
+  /** Optional data step run after `sql`, inside the same transaction. */
+  up?: (db: Db) => void;
 }
 
 /**
@@ -29,6 +31,7 @@ export function migrate(db: Db, migrations: readonly Migration[]): number {
   for (const m of pending) {
     db.transaction(() => {
       db.exec(m.sql);
+      m.up?.(db);
       db.pragma(`user_version = ${m.version}`);
     })();
   }

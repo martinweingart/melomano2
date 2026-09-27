@@ -1,0 +1,133 @@
+# API de Melómano
+
+API REST en JSON bajo `/api`. No tiene autenticación: está pensada para usarse dentro de la LAN.
+
+## Convenciones
+
+- **IDs:** enteros y estables. Un track conserva su id aunque se modifiquen sus tags.
+- **Fechas:** epoch en milisegundos. **Duraciones:** en milisegundos (`durationMs`).
+- **Campos ausentes:** si un tag no existe, el campo vale `null`.
+- **Rutas de archivo:** no se exponen nunca.
+- **Errores:**
+
+  ```json
+  { "error": { "code": "not_found", "message": "Album 99 not found" } }
+  ```
+
+  | HTTP | `code` | Cuándo |
+  |---|---|---|
+  | 400 | `bad_request` | Parámetro inválido (id no numérico, `limit` > 500, `sort` desconocido…) |
+  | 404 | `not_found` | Entidad o ruta inexistente |
+  | 409 | `scan_in_progress` | Ya hay un scan corriendo (desde la API o el CLI) |
+  | 409 | `no_music_dirs` | `MELOMANO_MUSIC_DIRS` no está configurada |
+  | 500 | `internal_error` | Error inesperado (el detalle queda en el log del server) |
+
+### Listados paginados
+
+Aceptan `limit` (1–500, por defecto 50), `offset` (por defecto 0) y `sort`. Si no se indica `sort`, se usa el primer valor de la lista de cada endpoint.
+
+```json
+{ "items": [ ... ], "total": 1234, "limit": 50, "offset": 0 }
+```
+
+El orden alfabético ignora mayúsculas y acentos ("Ángel" va junto a "Angel"). Para los artistas se usa el sort name del tag si existe ("Floyd, Pink").
+
+### Objetos
+
+```jsonc
+// ArtistSummary
+{ "id": 4, "name": "Pink Floyd", "albumCount": 3, "trackCount": 31 }
+
+// AlbumSummary: year es el menor año de sus tracks
+{ "id": 3, "title": "The Dark Side of the Moon", "artist": { "id": 4, "name": "Pink Floyd" },
+  "year": 1973, "trackCount": 10, "durationMs": 2580000 }
+
+// TrackSummary
+{ "id": 5, "title": "Money", "artist": { "id": 4, "name": "Pink Floyd" },
+  "album": { "id": 3, "title": "The Dark Side of the Moon" },
+  "discNumber": 1, "trackNumber": 6, "year": 1973, "durationMs": 382000 }
+```
+
+**Relación artista–álbum–track:** los álbumes y tracks de un artista son aquellos en los que participa como artista del track **o** como album artist. Por ejemplo, "Various Artists" tiene los álbumes y tracks de sus compilados, y un artista que aparece en un compilado lo tiene entre sus álbumes.
+
+## Endpoints
+
+### `GET /api/health`
+
+```json
+{ "status": "ok", "version": "0.1.0" }
+```
+
+### Artistas
+
+`GET /api/artists`: página de `ArtistSummary`.
+
+| Parámetro | Valores |
+|---|---|
+| `sort` | `name` (por defecto), `recent` (último agregado primero) |
+| `genreId` | artistas con algún track de ese género |
+
+`GET /api/artists/:id`: `ArtistSummary` + `sortName`, `musicbrainzId` y `albums` (todos sus álbumes como `AlbumSummary`, ordenados por año).
+
+### Álbumes
+
+`GET /api/albums`: página de `AlbumSummary`.
+
+| Parámetro | Valores |
+|---|---|
+| `sort` | `title` (por defecto), `artist` (artista y año), `year`, `recent` |
+| `artistId` | álbumes del artista |
+| `genreId` | álbumes con algún track de ese género |
+
+`GET /api/albums/:id`: `AlbumSummary` + `musicbrainzId` y `tracks` (todos, como `TrackSummary`, ordenados por disco y número).
+
+### Tracks
+
+`GET /api/tracks`: página de `TrackSummary`. Los filtros se pueden combinar.
+
+| Parámetro | Valores |
+|---|---|
+| `sort` | `artist` (artista, álbum, disco y número; por defecto), `title`, `album`, `recent` |
+| `artistId` | tracks del artista |
+| `albumId` | tracks del álbum |
+| `genreId` | tracks del género |
+
+`GET /api/tracks/:id`: `TrackSummary` más estos campos:
+
+```json
+{ "albumArtist": { "id": 4, "name": "Pink Floyd" },
+  "genres": [ { "id": 2, "name": "Rock" } ],
+  "codec": "FLAC", "container": "FLAC", "bitrate": 921000, "sampleRate": 44100,
+  "fileSize": 44012345, "musicbrainzId": null, "createdAt": 1790453326623, "updatedAt": 1790453326623 }
+```
+
+### Géneros
+
+`GET /api/genres`: todos los géneros con al menos un track, en orden alfabético. No se pagina.
+
+```json
+{ "items": [ { "id": 3, "name": "Folk", "trackCount": 12 } ] }
+```
+
+`GET /api/genres/:id`:
+
+```json
+{ "id": 2, "name": "Rock", "artistCount": 40, "albumCount": 85, "trackCount": 912 }
+```
+
+Los artistas, álbumes y tracks de un género se obtienen con el filtro `genreId` de cada listado.
+
+### Scan
+
+`POST /api/scan`: lanza un scan en segundo plano y responde `202 { "status": "started" }`, o `409` (ver la tabla de errores). El bloqueo es compartido con `npm run scan`: nunca corren dos scans a la vez.
+
+`GET /api/scan`: indica si hay un scan corriendo y el resultado del último.
+
+```json
+{ "running": false,
+  "lastScan": { "id": 12, "status": "completed", "startedAt": 1790456359307, "finishedAt": 1790456359312,
+                "stats": { "files": 8, "added": 0, "updated": 0, "unchanged": 7, "removed": 0,
+                           "errors": 1, "durationMs": 5 } } }
+```
+
+`status` puede ser `running`, `completed` o `failed`. Un scan interrumpido (por ejemplo, porque se cortó el proceso) queda como `failed` cuando arranca el siguiente. `lastScan` es `null` si nunca se escaneó.

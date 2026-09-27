@@ -10,7 +10,7 @@ const config = loadConfigOrExit();
 const db = openDatabase(join(config.dataDir, "melomano.db"));
 migrate(db, migrations);
 
-const app = createApp({ db, logger: { level: config.logLevel } });
+const app = createApp({ config, db, logger: { level: config.logLevel } });
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, async () => {

@@ -4,11 +4,9 @@ import Database from "better-sqlite3";
 
 export type Db = Database.Database;
 
-/** Opens (creating if needed) the SQLite database. Pass ":memory:" for tests. */
+/** Opens (creating if needed) the SQLite database. */
 export function openDatabase(file: string): Db {
-  if (file !== ":memory:") {
-    mkdirSync(dirname(file), { recursive: true });
-  }
+  mkdirSync(dirname(file), { recursive: true });
   const db = new Database(file);
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");

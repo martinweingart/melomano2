@@ -1,13 +1,17 @@
 import Fastify, { type FastifyError, type FastifyServerOptions } from "fastify";
+import type { Config } from "../config.js";
 import type { Db } from "../db/connection.js";
+import { registerLibraryRoutes } from "../modules/library/routes.js";
+import { registerScanRoutes } from "../modules/scanner/routes.js";
 import { VERSION } from "../version.js";
 
 export interface AppDeps {
+  config: Config;
   db: Db;
   logger?: FastifyServerOptions["logger"];
 }
 
-export function createApp({ db, logger = false }: AppDeps) {
+export function createApp({ config, db, logger = false }: AppDeps) {
   const app = Fastify({ logger });
 
   app.setNotFoundHandler((request, reply) => {
@@ -23,7 +27,7 @@ export function createApp({ db, logger = false }: AppDeps) {
     }
     reply.code(status).send({
       error: {
-        code: error.code ?? "internal_error",
+        code: error.validation ? "bad_request" : (error.code ?? "internal_error"),
         message: status >= 500 ? "Internal server error" : error.message,
       },
     });
@@ -33,6 +37,9 @@ export function createApp({ db, logger = false }: AppDeps) {
     db.prepare("SELECT 1").get();
     return { status: "ok", version: VERSION };
   });
+
+  registerLibraryRoutes(app, db);
+  registerScanRoutes(app, db, config);
 
   return app;
 }

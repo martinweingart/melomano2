@@ -14,7 +14,6 @@
 | SQLite | better-sqlite3 | MIT | `node:sqlite` (todavía inestable; buen reemplazo futuro) |
 | Acceso a datos | SQL escrito a mano, migraciones en TS con `PRAGMA user_version` | — | Drizzle, Kysely, Prisma (manejan mal FTS5) |
 | Metadata (M1) | music-metadata | MIT | ffprobe, TagLib, jsmediatags |
-| Tests | Vitest | MIT | Jest |
 | Lint/formato | Biome | MIT | ESLint + Prettier |
 | Web (M6) | Vite + React + TypeScript | MIT | Svelte |
 | Android (M8) | Kotlin, Compose, Media3, Room | Apache-2.0 | — |

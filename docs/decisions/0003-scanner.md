@@ -25,4 +25,4 @@
 
 ## Testing
 
-- No se agregan tests automáticos; el usuario no los quiere. Cada milestone se verifica a mano.
+- El proyecto no tiene tests automáticos. Cada milestone se verifica a mano.

@@ -25,10 +25,13 @@ apps/server/src/
 │   ├── connection.ts    # SQLite con WAL y foreign keys
 │   ├── migrate.ts       # runner basado en PRAGMA user_version
 │   └── migrations/      # lista ordenada; nunca editar una ya publicada
-├── http/app.ts          # instancia Fastify, formato de errores, registro de módulos
+├── http/
+│   ├── app.ts           # instancia Fastify, formato de errores, registro de módulos
+│   ├── errors.ts        # HttpError, notFound
+│   └── schemas.ts       # JSON Schemas comunes (id, paginación)
 └── modules/
-    ├── library/         # normalize.ts (claves de identidad), repository.ts (escrituras)
-    └── scanner/         # walk.ts (recorrido), metadata.ts (tags → modelo), scanner.ts (orquestación)
+    ├── library/         # normalize.ts (claves), repository.ts (escrituras), queries.ts (lecturas), routes.ts
+    └── scanner/         # walk.ts, metadata.ts, scanner.ts (orquestación), lock.ts, routes.ts
                          # próximos: search, artwork, stream, playlists
 ```
 
@@ -40,13 +43,15 @@ Reglas:
 
 ## Esquema de datos
 
-Implementado en la migración `001_library`:
+Implementado en las migraciones `001_library` y `002_sort_keys`:
 
 - `artists(id, name, name_key, sort_name, musicbrainz_id)`
 - `albums(id, title, title_key, artist_id → album artist, musicbrainz_id)`
 - `tracks(id, path UNIQUE, file_size, file_mtime_ms, title, artist_id, album_id, track_number, disc_number, year, duration_ms, codec, container, bitrate, sample_rate, musicbrainz_id, last_seen_scan, created_at, updated_at)`
 - `genres(id, name, name_key UNIQUE)` y `track_genres(track_id, genre_id)`
 - `scans(id, started_at, finished_at, status, stats JSON)`
+
+Artistas, álbumes y tracks tienen además `sort_key`: el nombre (o el sort name del tag) en minúsculas y sin acentos, para ordenar alfabéticamente, ya que SQLite compara bytes. Lo completa el scanner.
 
 Las fechas son epoch en milisegundos. El año de un álbum no se guarda: se deriva de sus tracks. La unicidad de artistas y álbumes usa índices parciales: el MBID es único si existe y, entre las filas sin MBID, la clave normalizada es única.
 
@@ -70,6 +75,16 @@ Se ejecuta con `npm run scan` (o `node dist/cli.js scan`). Ver [decisions/0003-s
 5. Se limpian los álbumes, artistas y géneros que quedaron huérfanos.
 6. Cada ejecución queda registrada en `scans` con su estado y estadísticas.
 
+**Bloqueo:** el CLI y la API comparten `DATA_DIR/scan.lock`, un archivo con el PID del proceso que está escaneando. Si ese proceso ya no existe, el bloqueo se considera abandonado y se reemplaza. Además, el borrado solo elimina tracks vistos por scans anteriores al actual, nunca por uno más nuevo.
+
+## API
+
+Ver [api.md](api.md). Notas de implementación:
+
+- **Paginación en dos pasos:** una consulta liviana ordena y elige los ids de la página, y otra calcula las columnas (conteos, año, duración) solo para esos ids. Con 50.000 tracks sintéticos, todos los endpoints responden en menos de 25 ms.
+- **Validación:** con JSON Schema, lo que trae Fastify, sin dependencias extra.
+- **Relaciones:** las listas grandes se navegan con filtros (`?artistId=`, `?genreId=`) en lugar de embeberse en el detalle. La excepción es el detalle de un álbum, que trae sus tracks.
+
 ## Búsqueda (M3)
 
 - Tablas FTS5 (`unicode61 remove_diacritics 2`) para artistas, álbumes y tracks, mantenidas por el scanner en la misma transacción.
@@ -88,7 +103,7 @@ Se ejecuta con `npm run scan` (o `node dist/cli.js scan`). Ver [decisions/0003-s
 
 ## Testing
 
-Por decisión del proyecto, desde el M1 no se agregan tests automáticos. Cada milestone se verifica a mano y el procedimiento se documenta. Los tests del M0 (Vitest) siguen en el repo.
+El proyecto no tiene tests automáticos. Cada milestone se verifica a mano y el procedimiento se documenta en el README.
 
 ## Decisiones pendientes
 

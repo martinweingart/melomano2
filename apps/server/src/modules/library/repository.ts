@@ -1,5 +1,5 @@
 import type { Db } from "../../db/connection.js";
-import { normalizeKey } from "./normalize.js";
+import { normalizeKey, sortKey } from "./normalize.js";
 
 export interface ArtistInput {
   name: string;
@@ -54,10 +54,11 @@ export function createLibraryWriter(db: Db) {
     ),
     setArtistMbid: db.prepare("UPDATE artists SET musicbrainz_id = ? WHERE id = ?"),
     fillArtistSortName: db.prepare(
-      "UPDATE artists SET sort_name = ? WHERE id = ? AND sort_name IS NULL",
+      "UPDATE artists SET sort_name = ?, sort_key = ? WHERE id = ? AND sort_name IS NULL",
     ),
     insertArtist: db.prepare(
-      "INSERT INTO artists (name, name_key, sort_name, musicbrainz_id) VALUES (?, ?, ?, ?)",
+      `INSERT INTO artists (name, name_key, sort_name, sort_key, musicbrainz_id)
+       VALUES (?, ?, ?, ?, ?)`,
     ),
 
     albumByMbid: db.prepare<[string], IdRow>("SELECT id FROM albums WHERE musicbrainz_id = ?"),
@@ -70,22 +71,23 @@ export function createLibraryWriter(db: Db) {
     ),
     setAlbumMbid: db.prepare("UPDATE albums SET musicbrainz_id = ? WHERE id = ?"),
     insertAlbum: db.prepare(
-      "INSERT INTO albums (title, title_key, artist_id, musicbrainz_id) VALUES (?, ?, ?, ?)",
+      `INSERT INTO albums (title, title_key, sort_key, artist_id, musicbrainz_id)
+       VALUES (?, ?, ?, ?, ?)`,
     ),
 
     genreByKey: db.prepare<[string], IdRow>("SELECT id FROM genres WHERE name_key = ?"),
     insertGenre: db.prepare("INSERT INTO genres (name, name_key) VALUES (?, ?)"),
 
     insertTrack: db.prepare(
-      `INSERT INTO tracks (path, file_size, file_mtime_ms, title, artist_id, album_id,
+      `INSERT INTO tracks (path, file_size, file_mtime_ms, title, sort_key, artist_id, album_id,
          track_number, disc_number, year, duration_ms, codec, container, bitrate, sample_rate,
          musicbrainz_id, last_seen_scan, created_at, updated_at)
-       VALUES (@path, @fileSize, @fileMtimeMs, @title, @artistId, @albumId,
+       VALUES (@path, @fileSize, @fileMtimeMs, @title, @sortKey, @artistId, @albumId,
          @trackNumber, @discNumber, @year, @durationMs, @codec, @container, @bitrate, @sampleRate,
          @musicbrainzId, @scanId, @now, @now)`,
     ),
     updateTrack: db.prepare(
-      `UPDATE tracks SET file_size = @fileSize, file_mtime_ms = @fileMtimeMs, title = @title,
+      `UPDATE tracks SET file_size = @fileSize, file_mtime_ms = @fileMtimeMs, title = @title, sort_key = @sortKey,
          artist_id = @artistId, album_id = @albumId, track_number = @trackNumber,
          disc_number = @discNumber, year = @year, duration_ms = @durationMs, codec = @codec,
          container = @container, bitrate = @bitrate, sample_rate = @sampleRate,
@@ -115,11 +117,16 @@ export function createLibraryWriter(db: Db) {
     }
     if (id === undefined) {
       return Number(
-        stmt.insertArtist.run(name.trim(), key, sortName ?? null, musicbrainzId ?? null)
-          .lastInsertRowid,
+        stmt.insertArtist.run(
+          name.trim(),
+          key,
+          sortName ?? null,
+          sortKey(sortName ?? name),
+          musicbrainzId ?? null,
+        ).lastInsertRowid,
       );
     }
-    if (sortName) stmt.fillArtistSortName.run(sortName, id);
+    if (sortName) stmt.fillArtistSortName.run(sortName, sortKey(sortName), id);
     return id;
   }
 
@@ -138,7 +145,8 @@ export function createLibraryWriter(db: Db) {
     return (
       id ??
       Number(
-        stmt.insertAlbum.run(title.trim(), key, artistId, musicbrainzId ?? null).lastInsertRowid,
+        stmt.insertAlbum.run(title.trim(), key, sortKey(title), artistId, musicbrainzId ?? null)
+          .lastInsertRowid,
       )
     );
   }
@@ -170,6 +178,7 @@ export function createLibraryWriter(db: Db) {
       sampleRate: null,
       musicbrainzId: null,
       ...track,
+      sortKey: sortKey(track.title),
       scanId,
       now: Date.now(),
     };
@@ -201,10 +210,11 @@ export function createLibraryWriter(db: Db) {
       stmt.markSeen.run(scanId, trackId);
     },
 
+    /** Tracks last seen by an earlier scan (never by a newer, concurrent one). */
     unseenTracks(scanId: number): { id: number; path: string }[] {
       return db
         .prepare<[number], { id: number; path: string }>(
-          "SELECT id, path FROM tracks WHERE last_seen_scan <> ?",
+          "SELECT id, path FROM tracks WHERE last_seen_scan < ?",
         )
         .all(scanId);
     },

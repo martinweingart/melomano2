@@ -1,6 +1,7 @@
 import { sep } from "node:path";
 import type { Db } from "../../db/connection.js";
 import { createLibraryWriter, type KnownTrack } from "../library/repository.js";
+import { acquireScanLock, isScanRunning } from "./lock.js";
 import { readTrackTags, type TrackTags } from "./metadata.js";
 import { type AudioFile, walkAudioFiles } from "./walk.js";
 
@@ -201,4 +202,62 @@ async function forEachConcurrent<T>(
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * Takes the scan lock and runs a scan. Throws ScanInProgressError synchronously if
+ * another scan (from the server or the CLI) is running.
+ */
+export function startScan(
+  db: Db,
+  dataDir: string,
+  roots: readonly string[],
+  log: ScanLogger,
+): Promise<ScanStats> {
+  const release = acquireScanLock(dataDir);
+  try {
+    // Holding the lock, any scan still marked as running was interrupted.
+    db.prepare("UPDATE scans SET status = 'failed', finished_at = ? WHERE status = 'running'").run(
+      Date.now(),
+    );
+    return scanLibrary(db, roots, log).finally(release);
+  } catch (error) {
+    release();
+    throw error;
+  }
+}
+
+export interface ScanStatus {
+  running: boolean;
+  lastScan: {
+    id: number;
+    status: "running" | "completed" | "failed";
+    startedAt: number;
+    finishedAt: number | null;
+    stats: ScanStats | null;
+  } | null;
+}
+
+export function getScanStatus(db: Db, dataDir: string): ScanStatus {
+  const row = db
+    .prepare<
+      [],
+      {
+        id: number;
+        status: "running" | "completed" | "failed";
+        startedAt: number;
+        finishedAt: number | null;
+        stats: string | null;
+      }
+    >(
+      `SELECT id, status, started_at AS startedAt, finished_at AS finishedAt, stats
+       FROM scans ORDER BY id DESC LIMIT 1`,
+    )
+    .get();
+  return {
+    running: isScanRunning(dataDir),
+    lastScan: row
+      ? { ...row, stats: row.stats ? (JSON.parse(row.stats) as ScanStats) : null }
+      : null,
+  };
 }

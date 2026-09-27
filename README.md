@@ -2,7 +2,7 @@
 
 Servidor self-hosted para gestionar y reproducir una biblioteca de música local, con cliente web y app Android (con reproducción offline).
 
-> Estado: **Milestone 1**. El scanner arma la biblioteca en SQLite. Todavía no hay API de biblioteca, web ni Android.
+> Estado: **Milestone 2**. La biblioteca se escanea y se navega por la API REST. Todavía no hay búsqueda, streaming, web ni Android.
 
 ## Requisitos
 
@@ -13,7 +13,6 @@ Servidor self-hosted para gestionar y reproducir una biblioteca de música local
 
 ```sh
 npm install
-npm test          # tests del M0
 npm run lint      # Biome (lint + formato)
 npm run typecheck
 npm run dev       # server en modo watch en http://localhost:4747
@@ -39,6 +38,21 @@ Done: 12345 files in 42.0s — 120 added, 3 updated, 2 removed, 12220 unchanged,
 ```
 
 Los archivos que no se pueden leer se informan como `warning` y no cortan el scan. Si una carpeta no existe o no se puede leer (por ejemplo, un disco desmontado), sus canciones no se eliminan de la biblioteca.
+
+También se puede lanzar desde la API con `curl -X POST localhost:4747/api/scan`. Mientras hay un scan corriendo, cualquier otro intento (del CLI o de la API) se rechaza.
+
+## API
+
+La referencia completa está en [docs/api.md](docs/api.md). Para probarla a mano con el server en marcha:
+
+```sh
+curl localhost:4747/api/scan                      # estado del último scan
+curl 'localhost:4747/api/artists?limit=5'
+curl 'localhost:4747/api/albums?sort=year'
+curl localhost:4747/api/albums/1                  # álbum con sus tracks
+curl 'localhost:4747/api/tracks?artistId=1'
+curl localhost:4747/api/genres
+```
 
 Para producción:
 
@@ -73,7 +87,7 @@ docs/            arquitectura y registro de decisiones
 
 - [x] M0: esqueleto del proyecto
 - [x] M1: esquema de biblioteca y scanner (CLI)
-- [ ] M2: API de lectura de la biblioteca
+- [x] M2: API de lectura de la biblioteca
 - [ ] M3: búsqueda (SQLite FTS5)
 - [ ] M4: streaming y artwork
 - [ ] M5: playlists
