@@ -29,6 +29,7 @@ export interface TrackInput {
   bitrate?: number;
   sampleRate?: number;
   musicbrainzId?: string;
+  coverHash?: string;
 }
 
 export interface KnownTrack {
@@ -81,17 +82,18 @@ export function createLibraryWriter(db: Db) {
     insertTrack: db.prepare(
       `INSERT INTO tracks (path, file_size, file_mtime_ms, title, sort_key, artist_id, album_id,
          track_number, disc_number, year, duration_ms, codec, container, bitrate, sample_rate,
-         musicbrainz_id, last_seen_scan, created_at, updated_at)
+         musicbrainz_id, cover_hash, last_seen_scan, created_at, updated_at)
        VALUES (@path, @fileSize, @fileMtimeMs, @title, @sortKey, @artistId, @albumId,
          @trackNumber, @discNumber, @year, @durationMs, @codec, @container, @bitrate, @sampleRate,
-         @musicbrainzId, @scanId, @now, @now)`,
+         @musicbrainzId, @coverHash, @scanId, @now, @now)`,
     ),
     updateTrack: db.prepare(
       `UPDATE tracks SET file_size = @fileSize, file_mtime_ms = @fileMtimeMs, title = @title, sort_key = @sortKey,
          artist_id = @artistId, album_id = @albumId, track_number = @trackNumber,
          disc_number = @discNumber, year = @year, duration_ms = @durationMs, codec = @codec,
          container = @container, bitrate = @bitrate, sample_rate = @sampleRate,
-         musicbrainz_id = @musicbrainzId, last_seen_scan = @scanId, updated_at = @now
+         musicbrainz_id = @musicbrainzId, cover_hash = @coverHash, last_seen_scan = @scanId,
+         updated_at = @now
        WHERE id = @id`,
     ),
     clearTrackGenres: db.prepare("DELETE FROM track_genres WHERE track_id = ?"),
@@ -177,6 +179,7 @@ export function createLibraryWriter(db: Db) {
       bitrate: null,
       sampleRate: null,
       musicbrainzId: null,
+      coverHash: null,
       ...track,
       sortKey: sortKey(track.title),
       scanId,
@@ -217,6 +220,18 @@ export function createLibraryWriter(db: Db) {
           "SELECT id, path FROM tracks WHERE last_seen_scan < ?",
         )
         .all(scanId);
+    },
+
+    /** Ids of the covers some track still uses. */
+    usedCovers(): Set<string> {
+      return new Set(
+        db
+          .prepare<[], string>(
+            "SELECT DISTINCT cover_hash FROM tracks WHERE cover_hash IS NOT NULL",
+          )
+          .pluck()
+          .all(),
+      );
     },
 
     deleteTrack(trackId: number) {

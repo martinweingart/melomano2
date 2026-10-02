@@ -35,6 +35,7 @@ export interface AlbumSummary {
   year: number | null;
   trackCount: number;
   durationMs: number;
+  coverId: string | null;
 }
 
 export interface AlbumDetail extends AlbumSummary {
@@ -51,6 +52,7 @@ export interface TrackSummary {
   trackNumber: number | null;
   year: number | null;
   durationMs: number | null;
+  coverId: string | null;
 }
 
 export interface TrackDetail extends TrackSummary {
@@ -109,11 +111,17 @@ const ALBUM_FROM = "albums al JOIN artists ar ON ar.id = al.artist_id";
 
 const ALBUM_YEAR = "(SELECT min(year) FROM tracks WHERE album_id = al.id)";
 
+// An album's cover is the one of its first track (by disc and number) that has one.
+const albumCover = (albumId: string) => `
+  (SELECT cover_hash FROM tracks WHERE album_id = ${albumId} AND cover_hash IS NOT NULL
+   ORDER BY coalesce(disc_number, 1), track_number IS NULL, track_number, id LIMIT 1)`;
+
 const ALBUM_COLUMNS = `
   al.id, al.title, ar.id AS artistId, ar.name AS artistName,
   ${ALBUM_YEAR} AS year,
   (SELECT count(*) FROM tracks WHERE album_id = al.id) AS trackCount,
-  (SELECT coalesce(sum(duration_ms), 0) FROM tracks WHERE album_id = al.id) AS durationMs`;
+  (SELECT coalesce(sum(duration_ms), 0) FROM tracks WHERE album_id = al.id) AS durationMs,
+  ${albumCover("al.id")} AS coverId`;
 
 const ALBUM_ORDER: Record<AlbumSort, string> = {
   title: "al.sort_key, ar.sort_key, al.id",
@@ -130,7 +138,7 @@ const TRACK_FROM = `
 const TRACK_COLUMNS = `
   t.id, t.title, ar.id AS artistId, ar.name AS artistName, al.id AS albumId,
   al.title AS albumTitle, t.disc_number AS discNumber, t.track_number AS trackNumber,
-  t.year, t.duration_ms AS durationMs`;
+  t.year, t.duration_ms AS durationMs, coalesce(t.cover_hash, ${albumCover("t.album_id")}) AS coverId`;
 
 const DISC_ORDER = "coalesce(t.disc_number, 1), t.track_number IS NULL, t.track_number";
 
@@ -383,6 +391,11 @@ export function createLibraryQueries(db: Db) {
     getTrack,
     listGenres,
     getGenre,
+
+    /** Path of the track's file, for streaming. Never sent to clients. */
+    trackPath(id: number): string | undefined {
+      return db.prepare<[number], string>("SELECT path FROM tracks WHERE id = ?").pluck().get(id);
+    },
   };
 }
 
@@ -394,6 +407,7 @@ function toAlbum(row: AlbumRow): AlbumSummary {
     year: row.year,
     trackCount: row.trackCount,
     durationMs: row.durationMs,
+    coverId: row.coverId,
   };
 }
 
@@ -407,5 +421,6 @@ function toTrack(row: TrackRow): TrackSummary {
     trackNumber: row.trackNumber,
     year: row.year,
     durationMs: row.durationMs,
+    coverId: row.coverId,
   };
 }

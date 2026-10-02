@@ -25,11 +25,13 @@ export interface TrackTags {
   bitrate?: number;
   sampleRate?: number;
   recordingMbid?: string;
+  /** Embedded cover image, if any. */
+  cover?: Uint8Array;
 }
 
 export async function readTrackTags(path: string): Promise<TrackTags> {
   // duration: true reads the whole file when needed (e.g. VBR MP3 without header).
-  const metadata = await parseFile(path, { duration: true, skipCovers: true });
+  const metadata = await parseFile(path, { duration: true });
   // Parsers are lenient: garbage with an audio extension may "parse" with no audio stream.
   if (!metadata.format.codec && !metadata.format.duration) {
     throw new Error("no audio stream found");
@@ -65,6 +67,8 @@ export function toTrackTags(path: string, { common, format }: IAudioMetadata): T
     bitrate: format.bitrate === undefined ? undefined : Math.round(format.bitrate),
     sampleRate: positiveInt(format.sampleRate),
     recordingMbid: text(common.musicbrainz_recordingid),
+    // Prefer the front cover; files often carry only one picture without a type.
+    cover: (common.picture?.find((p) => p.type === "Cover (front)") ?? common.picture?.[0])?.data,
   };
 }
 

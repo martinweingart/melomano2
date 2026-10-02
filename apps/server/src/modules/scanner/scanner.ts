@@ -1,5 +1,6 @@
 import { sep } from "node:path";
 import type { Db } from "../../db/connection.js";
+import { createArtworkStore } from "../artwork/store.js";
 import { createLibraryWriter, type KnownTrack } from "../library/repository.js";
 import { acquireScanLock, isScanRunning } from "./lock.js";
 import { readTrackTags, type TrackTags } from "./metadata.js";
@@ -25,17 +26,20 @@ export interface ScanLogger {
 
 interface Parsed {
   file: AudioFile;
-  tags: TrackTags;
+  tags: Omit<TrackTags, "cover">;
+  coverHash?: string;
   known?: KnownTrack;
 }
 
 export async function scanLibrary(
   db: Db,
+  dataDir: string,
   roots: readonly string[],
   log: ScanLogger,
 ): Promise<ScanStats> {
   const startedAt = Date.now();
   const library = createLibraryWriter(db);
+  const artwork = createArtworkStore(dataDir);
   const scanId = Number(
     db.prepare("INSERT INTO scans (started_at, status) VALUES (?, 'running')").run(startedAt)
       .lastInsertRowid,
@@ -81,8 +85,8 @@ export async function scanLibrary(
 
     let pending: Parsed[] = [];
     const flush = db.transaction((batch: Parsed[]) => {
-      for (const { file, tags, known } of batch) {
-        saveParsed(library, file, tags, scanId, known?.id);
+      for (const { file, tags, coverHash, known } of batch) {
+        saveParsed(library, file, tags, coverHash, scanId, known?.id);
         if (known) stats.updated++;
         else stats.added++;
       }
@@ -92,7 +96,10 @@ export async function scanLibrary(
     await forEachConcurrent(toParse, PARSE_CONCURRENCY, async (file) => {
       const existing = known.get(file.path);
       try {
-        pending.push({ file, tags: await readTrackTags(file.path), known: existing });
+        // The cover is written right away so batches do not hold images in memory.
+        const { cover, ...tags } = await readTrackTags(file.path);
+        const coverHash = cover && (await artwork.save(cover));
+        pending.push({ file, tags, coverHash, known: existing });
       } catch (error) {
         stats.errors++;
         log.warn(`Cannot parse ${file.path}: ${errorMessage(error)}`);
@@ -116,6 +123,7 @@ export async function scanLibrary(
       library.deleteOrphans();
     })();
     stats.removed = toDelete.length;
+    await artwork.removeUnused(library.usedCovers());
 
     stats.durationMs = Date.now() - startedAt;
     finishScan(db, scanId, "completed", stats);
@@ -130,7 +138,8 @@ export async function scanLibrary(
 function saveParsed(
   library: ReturnType<typeof createLibraryWriter>,
   file: AudioFile,
-  tags: TrackTags,
+  tags: Omit<TrackTags, "cover">,
+  coverHash: string | undefined,
   scanId: number,
   existingId?: number,
 ) {
@@ -169,6 +178,7 @@ function saveParsed(
       bitrate: tags.bitrate,
       sampleRate: tags.sampleRate,
       musicbrainzId: tags.recordingMbid,
+      coverHash,
     },
     tags.genres,
     scanId,
@@ -220,7 +230,7 @@ export function startScan(
     db.prepare("UPDATE scans SET status = 'failed', finished_at = ? WHERE status = 'running'").run(
       Date.now(),
     );
-    return scanLibrary(db, roots, log).finally(release);
+    return scanLibrary(db, dataDir, roots, log).finally(release);
   } catch (error) {
     release();
     throw error;

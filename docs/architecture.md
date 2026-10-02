@@ -32,8 +32,10 @@ apps/server/src/
 └── modules/
     ├── library/         # normalize.ts (claves), repository.ts (escrituras), queries.ts (lecturas), routes.ts
     ├── scanner/         # walk.ts, metadata.ts, scanner.ts (orquestación), lock.ts, routes.ts
-    └── search/          # queries.ts (FTS5), routes.ts
-                         # próximos: artwork, stream, playlists
+    ├── search/          # queries.ts (FTS5), routes.ts
+    ├── artwork/         # store.ts (archivos de portadas), routes.ts
+    └── stream/          # routes.ts (archivo con HTTP Range)
+                         # próximo: playlists
 ```
 
 Reglas:
@@ -44,11 +46,11 @@ Reglas:
 
 ## Esquema de datos
 
-Implementado en las migraciones `001_library`, `002_sort_keys` y `003_search`:
+Implementado en las migraciones `001_library` a `004_artwork`:
 
 - `artists(id, name, name_key, sort_name, musicbrainz_id)`
 - `albums(id, title, title_key, artist_id → album artist, musicbrainz_id)`
-- `tracks(id, path UNIQUE, file_size, file_mtime_ms, title, artist_id, album_id, track_number, disc_number, year, duration_ms, codec, container, bitrate, sample_rate, musicbrainz_id, last_seen_scan, created_at, updated_at)`
+- `tracks(id, path UNIQUE, file_size, file_mtime_ms, title, artist_id, album_id, track_number, disc_number, year, duration_ms, codec, container, bitrate, sample_rate, musicbrainz_id, cover_hash, last_seen_scan, created_at, updated_at)`
 - `genres(id, name, name_key UNIQUE)` y `track_genres(track_id, genre_id)`
 - `scans(id, started_at, finished_at, status, stats JSON)`
 
@@ -56,10 +58,9 @@ Artistas, álbumes y tracks tienen además `sort_key`: el nombre (o el sort name
 
 Los índices de búsqueda `artists_fts`, `albums_fts`, `tracks_fts` y `genres_fts` son tablas FTS5 que mantienen los triggers (ver Búsqueda).
 
-Las fechas son epoch en milisegundos. El año de un álbum no se guarda: se deriva de sus tracks. La unicidad de artistas y álbumes usa índices parciales: el MBID es único si existe y, entre las filas sin MBID, la clave normalizada es única.
+Las fechas son epoch en milisegundos. El año y la portada de un álbum no se guardan: se derivan de sus tracks. La unicidad de artistas y álbumes usa índices parciales: el MBID es único si existe y, entre las filas sin MBID, la clave normalizada es única.
 
 Futuro:
-- `albums.cover_hash` (M4)
 - `playlists(id, name, description, created_at, updated_at)` (M5)
 - `playlist_tracks(id, playlist_id, track_id, position, added_at)` (M5). Tiene id propio para que una canción pueda repetirse en una playlist.
 
@@ -97,15 +98,18 @@ Ver [decisions/0005-busqueda.md](decisions/0005-busqueda.md).
 - Cada palabra se busca como prefijo y tienen que aparecer todas. El ranking usa `bm25`, con un límite de resultados por categoría.
 - Con 50.000 tracks sintéticos, una búsqueda tarda menos de 35 ms.
 
-## Artwork (M4)
+## Artwork
 
-- Se extrae la imagen embebida del primer track del álbum, se guarda como `DATA_DIR/artwork/<sha1>` y se sirve con `ETag` y cache inmutable.
-- No se usan imágenes de la carpeta.
-- Cover Art Archive y miniaturas quedan para más adelante.
+Ver [decisions/0006-streaming-y-artwork.md](decisions/0006-streaming-y-artwork.md).
 
-## Streaming (M4)
+- Al parsear un archivo, el scanner guarda su portada embebida en `DATA_DIR/artwork/<sha1>` (una vez por imagen distinta) y anota el hash en `tracks.cover_hash`. Al terminar, borra las imágenes que ya no usa ningún track.
+- La portada de un álbum es la del primer track que tenga una.
+- Se sirve con `ETag` y cache inmutable, porque el id es el hash del contenido.
+- No se usan imágenes de la carpeta. Cover Art Archive y miniaturas quedan para más adelante.
 
-`GET /api/stream/:trackId` sirve el archivo original con soporte de HTTP Range (necesario para seek). No hay transcodificación en el MVP.
+## Streaming
+
+`GET /api/stream/:id` sirve el archivo original con soporte de HTTP Range (necesario para seek), implementado sin dependencias. No hay transcodificación en el MVP.
 
 ## Testing
 

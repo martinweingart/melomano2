@@ -18,6 +18,8 @@ API REST en JSON bajo `/api`. No tiene autenticación: está pensada para usarse
   |---|---|---|
   | 400 | `bad_request` | Parámetro inválido (id no numérico, `limit` > 500, `sort` desconocido…) |
   | 404 | `not_found` | Entidad o ruta inexistente |
+  | 404 | `file_unavailable` | El track existe, pero su archivo no está en el disco |
+  | 416 | `range_not_satisfiable` | El header `Range` pide bytes fuera del archivo |
   | 409 | `scan_in_progress` | Ya hay un scan corriendo (desde la API o el CLI) |
   | 409 | `no_music_dirs` | `MELOMANO_MUSIC_DIRS` no está configurada |
   | 500 | `internal_error` | Error inesperado (el detalle queda en el log del server) |
@@ -40,13 +42,17 @@ El orden alfabético ignora mayúsculas y acentos ("Ángel" va junto a "Angel").
 
 // AlbumSummary: year es el menor año de sus tracks
 { "id": 3, "title": "The Dark Side of the Moon", "artist": { "id": 4, "name": "Pink Floyd" },
-  "year": 1973, "trackCount": 10, "durationMs": 2580000 }
+  "year": 1973, "trackCount": 10, "durationMs": 2580000,
+  "coverId": "e28afddcac9ee8a7b2f3b19d8c7c3f83df37cbf6" }
 
 // TrackSummary
 { "id": 5, "title": "Money", "artist": { "id": 4, "name": "Pink Floyd" },
   "album": { "id": 3, "title": "The Dark Side of the Moon" },
-  "discNumber": 1, "trackNumber": 6, "year": 1973, "durationMs": 382000 }
+  "discNumber": 1, "trackNumber": 6, "year": 1973, "durationMs": 382000,
+  "coverId": "e28afddcac9ee8a7b2f3b19d8c7c3f83df37cbf6" }
 ```
+
+`coverId` identifica la portada (ver [Artwork](#artwork)) o vale `null` si no hay. La de un álbum es la del primer track que tenga una. La de un track es la suya o, si no tiene, la del álbum.
 
 **Relación artista–álbum–track:** los álbumes y tracks de un artista son aquellos en los que participa como artista del track **o** como album artist. Por ejemplo, "Various Artists" tiene los álbumes y tracks de sus compilados, y un artista que aparece en un compilado lo tiene entre sus álbumes.
 
@@ -134,6 +140,18 @@ Los artistas, álbumes y tracks de un género se obtienen con el filtro `genreId
 - Ignora mayúsculas y acentos, y cada palabra se busca como prefijo: `pink flo` encuentra "Pink Floyd".
 - Tienen que aparecer todas las palabras. Los álbumes también se buscan por artista, y los tracks por artista y álbum: `floyd money` encuentra el track "Money" de Pink Floyd.
 - Los resultados se ordenan por relevancia. Un texto sin letras ni números devuelve las cuatro listas vacías.
+
+### Streaming
+
+`GET /api/stream/:id`: el archivo original del track, sin transcodificar. Sirve directamente como `src` de un `<audio>` o como URL de ExoPlayer.
+
+- Admite `Range` (un solo rango, por ejemplo `bytes=1000-`), necesario para hacer seek: responde `206` con `Content-Range`. Sin `Range` responde `200` con el archivo entero. Siempre envía `Accept-Ranges: bytes` y `Content-Length`.
+- `Content-Type` según la extensión: `audio/mpeg`, `audio/flac`, `audio/mp4`, `audio/aac`, `audio/ogg` o `audio/wav`.
+- `404 not_found` si el track no existe y `404 file_unavailable` si existe pero su archivo no está.
+
+### Artwork
+
+`GET /api/artwork/:coverId`: la imagen embebida original (JPEG, PNG, WebP o GIF), con `ETag` y `Cache-Control: public, max-age=31536000, immutable`. El `coverId` es el hash del contenido, así que una portada nueva siempre tiene otro id. Responde `304` si el `If-None-Match` coincide.
 
 ### Scan
 

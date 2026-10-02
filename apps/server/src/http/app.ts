@@ -1,9 +1,11 @@
 import Fastify, { type FastifyError, type FastifyServerOptions } from "fastify";
 import type { Config } from "../config.js";
 import type { Db } from "../db/connection.js";
+import { registerArtworkRoutes } from "../modules/artwork/routes.js";
 import { registerLibraryRoutes } from "../modules/library/routes.js";
 import { registerScanRoutes } from "../modules/scanner/routes.js";
 import { registerSearchRoutes } from "../modules/search/routes.js";
+import { registerStreamRoutes } from "../modules/stream/routes.js";
 import { VERSION } from "../version.js";
 
 export interface AppDeps {
@@ -41,6 +43,8 @@ export function createApp({ config, db, logger = false }: AppDeps) {
 
   registerLibraryRoutes(app, db);
   registerSearchRoutes(app, db);
+  registerStreamRoutes(app, db);
+  registerArtworkRoutes(app, config);
   registerScanRoutes(app, db, config);
 
   return app;

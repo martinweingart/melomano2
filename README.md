@@ -2,7 +2,7 @@
 
 Servidor self-hosted para gestionar y reproducir una biblioteca de música local, con cliente web y app Android (con reproducción offline).
 
-> Estado: **Milestone 3**. La biblioteca se escanea, se navega y se busca por la API REST. Todavía no hay streaming, web ni Android.
+> Estado: **Milestone 4**. La biblioteca se escanea, se navega, se busca y se reproduce por la API REST, con portadas. Todavía no hay playlists, web ni Android.
 
 ## Requisitos
 
@@ -53,9 +53,13 @@ curl localhost:4747/api/albums/1                  # álbum con sus tracks
 curl 'localhost:4747/api/tracks?artistId=1'
 curl localhost:4747/api/genres
 curl 'localhost:4747/api/search?q=pink+flo'       # búsqueda global por prefijos
+curl -I localhost:4747/api/stream/1               # headers del archivo del track 1
+curl -H 'Range: bytes=0-99' localhost:4747/api/stream/1 -o /dev/null -w '%{http_code}\n'   # 206
 ```
 
-Al actualizar desde M2, el server aplica la migración de búsqueda al arrancar e indexa la biblioteca existente. No hace falta reescanear.
+Para escuchar un track, abrir `http://localhost:4747/api/stream/1` en el navegador (se puede adelantar y retroceder). La portada de un álbum se ve en `http://localhost:4747/api/artwork/<coverId>`, con el `coverId` que trae `/api/albums`.
+
+Al actualizar desde M2, el server aplica la migración de búsqueda al arrancar e indexa la biblioteca existente. Al actualizar desde M3, el siguiente scan relee todos los archivos para extraer las portadas (los tracks conservan sus ids). Las portadas se guardan en `MELOMANO_DATA_DIR/artwork`.
 
 Para producción:
 
@@ -92,7 +96,7 @@ docs/            arquitectura y registro de decisiones
 - [x] M1: esquema de biblioteca y scanner (CLI)
 - [x] M2: API de lectura de la biblioteca
 - [x] M3: búsqueda (SQLite FTS5)
-- [ ] M4: streaming y artwork
+- [x] M4: streaming y artwork
 - [ ] M5: playlists
 - [ ] M6–M7: cliente web (navegación, reproductor y cola)
 - [ ] M8: Android (navegación y streaming)
