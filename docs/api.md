@@ -153,6 +153,38 @@ Los artistas, álbumes y tracks de un género se obtienen con el filtro `genreId
 
 `GET /api/artwork/:coverId`: la imagen embebida original (JPEG, PNG, WebP o GIF), con `ETag` y `Cache-Control: public, max-age=31536000, immutable`. El `coverId` es el hash del contenido, así que una portada nueva siempre tiene otro id. Responde `304` si el `If-None-Match` coincide.
 
+### Playlists
+
+Los nombres no tienen que ser únicos. La cola de reproducción la maneja cada cliente: reproducir una playlist no la modifica.
+
+```jsonc
+// PlaylistSummary: coverId es la portada del primer track que tenga una
+{ "id": 1, "name": "Viaje", "description": null, "trackCount": 12, "durationMs": 2940000,
+  "coverId": "e28afddcac9ee8a7b2f3b19d8c7c3f83df37cbf6",
+  "createdAt": 1790951074327, "updatedAt": 1790951080112 }
+
+// PlaylistDetail: PlaylistSummary + items, en orden
+{ ..., "items": [ { "id": 7, "addedAt": 1790951080112, "track": TrackSummary } ] }
+```
+
+El `id` de un item identifica la **entrada**, no el track: un mismo track puede estar varias veces en una playlist.
+
+| Método y ruta | Body | Respuesta |
+|---|---|---|
+| `GET /api/playlists` | | `{ "items": [PlaylistSummary] }`, en orden alfabético, sin paginar |
+| `POST /api/playlists` | `{ "name", "description"? }` | `201` + PlaylistDetail |
+| `GET /api/playlists/:id` | | PlaylistDetail |
+| `PUT /api/playlists/:id` | `{ "name", "description"? }` | PlaylistDetail. Reemplaza ambos campos: omitir `description` la borra |
+| `DELETE /api/playlists/:id` | | `204` |
+| `POST /api/playlists/:id/items` | `{ "trackIds": [..] }` o `{ "albumId" }`, y `"position"?` | PlaylistDetail |
+| `PATCH /api/playlists/:id/items/:itemId` | `{ "position" }` | PlaylistDetail |
+| `DELETE /api/playlists/:id/items/:itemId` | | PlaylistDetail |
+
+- `name`: hasta 200 caracteres y no puede quedar vacío. Se quitan los espacios de los extremos. Una `description` vacía se guarda como `null` (hasta 2000 caracteres).
+- **Agregar:** `trackIds` (1–5000, se respeta el orden y se admiten repetidos) o `albumId` (todos sus tracks en orden de disco y número), pero no ambos. Si algún track o el álbum no existe, responde `404` y no agrega nada.
+- **`position`** es el índice (desde 0) donde queda el primer track agregado, o donde termina el item movido. Si falta o supera el largo, va al final.
+- Si el scanner elimina un track porque su archivo ya no está, también desaparece de las playlists.
+
 ### Scan
 
 `POST /api/scan`: lanza un scan en segundo plano y responde `202 { "status": "started" }`, o `409` (ver la tabla de errores). El bloqueo es compartido con `npm run scan`: nunca corren dos scans a la vez.

@@ -2,7 +2,7 @@
 
 Servidor self-hosted para gestionar y reproducir una biblioteca de música local, con cliente web y app Android (con reproducción offline).
 
-> Estado: **Milestone 4**. La biblioteca se escanea, se navega, se busca y se reproduce por la API REST, con portadas. Todavía no hay playlists, web ni Android.
+> Estado: **Milestone 5**. La API REST permite escanear, navegar, buscar y reproducir la biblioteca, con portadas y playlists. Todavía no hay cliente web ni Android.
 
 ## Requisitos
 
@@ -59,6 +59,17 @@ curl -H 'Range: bytes=0-99' localhost:4747/api/stream/1 -o /dev/null -w '%{http_
 
 Para escuchar un track, abrir `http://localhost:4747/api/stream/1` en el navegador (se puede adelantar y retroceder). La portada de un álbum se ve en `http://localhost:4747/api/artwork/<coverId>`, con el `coverId` que trae `/api/albums`.
 
+Playlists:
+
+```sh
+curl -X POST localhost:4747/api/playlists -H 'content-type: application/json' -d '{"name":"Viaje"}'
+curl -X POST localhost:4747/api/playlists/1/items -H 'content-type: application/json' -d '{"albumId":1}'
+curl -X POST localhost:4747/api/playlists/1/items -H 'content-type: application/json' -d '{"trackIds":[5,9],"position":0}'
+curl -X PATCH localhost:4747/api/playlists/1/items/1 -H 'content-type: application/json' -d '{"position":3}'
+curl -X DELETE localhost:4747/api/playlists/1/items/2
+curl localhost:4747/api/playlists/1
+```
+
 Al actualizar desde M2, el server aplica la migración de búsqueda al arrancar e indexa la biblioteca existente. Al actualizar desde M3, el siguiente scan relee todos los archivos para extraer las portadas (los tracks conservan sus ids). Las portadas se guardan en `MELOMANO_DATA_DIR/artwork`.
 
 Para producción:
@@ -97,7 +108,7 @@ docs/            arquitectura y registro de decisiones
 - [x] M2: API de lectura de la biblioteca
 - [x] M3: búsqueda (SQLite FTS5)
 - [x] M4: streaming y artwork
-- [ ] M5: playlists
+- [x] M5: playlists
 - [ ] M6–M7: cliente web (navegación, reproductor y cola)
 - [ ] M8: Android (navegación y streaming)
 - [ ] M9: Android offline

@@ -135,10 +135,14 @@ const TRACK_FROM = `
   JOIN artists ar ON ar.id = t.artist_id
   JOIN albums al ON al.id = t.album_id`;
 
+/** A track's cover: its own or, if it has none, its album's. `t` is the tracks alias. */
+export const trackCover = (t: string) =>
+  `coalesce(${t}.cover_hash, ${albumCover(`${t}.album_id`)})`;
+
 const TRACK_COLUMNS = `
   t.id, t.title, ar.id AS artistId, ar.name AS artistName, al.id AS albumId,
   al.title AS albumTitle, t.disc_number AS discNumber, t.track_number AS trackNumber,
-  t.year, t.duration_ms AS durationMs, coalesce(t.cover_hash, ${albumCover("t.album_id")}) AS coverId`;
+  t.year, t.duration_ms AS durationMs, ${trackCover("t")} AS coverId`;
 
 const DISC_ORDER = "coalesce(t.disc_number, 1), t.track_number IS NULL, t.track_number";
 

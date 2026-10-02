@@ -34,8 +34,8 @@ apps/server/src/
     ├── scanner/         # walk.ts, metadata.ts, scanner.ts (orquestación), lock.ts, routes.ts
     ├── search/          # queries.ts (FTS5), routes.ts
     ├── artwork/         # store.ts (archivos de portadas), routes.ts
-    └── stream/          # routes.ts (archivo con HTTP Range)
-                         # próximo: playlists
+    ├── stream/          # routes.ts (archivo con HTTP Range)
+    └── playlists/       # repository.ts, routes.ts
 ```
 
 Reglas:
@@ -46,13 +46,15 @@ Reglas:
 
 ## Esquema de datos
 
-Implementado en las migraciones `001_library` a `004_artwork`:
+Implementado en las migraciones `001_library` a `005_playlists`:
 
 - `artists(id, name, name_key, sort_name, musicbrainz_id)`
 - `albums(id, title, title_key, artist_id → album artist, musicbrainz_id)`
 - `tracks(id, path UNIQUE, file_size, file_mtime_ms, title, artist_id, album_id, track_number, disc_number, year, duration_ms, codec, container, bitrate, sample_rate, musicbrainz_id, cover_hash, last_seen_scan, created_at, updated_at)`
 - `genres(id, name, name_key UNIQUE)` y `track_genres(track_id, genre_id)`
 - `scans(id, started_at, finished_at, status, stats JSON)`
+- `playlists(id, name, description, created_at, updated_at)`
+- `playlist_tracks(id, playlist_id, track_id, position, added_at)`: tiene id propio para que un track pueda repetirse. `position` va de 0 a n-1. Borrar una playlist o un track borra sus entradas.
 
 Artistas, álbumes y tracks tienen además `sort_key`: el nombre (o el sort name del tag) en minúsculas y sin acentos, para ordenar alfabéticamente, ya que SQLite compara bytes. Lo completa el scanner.
 
@@ -60,9 +62,6 @@ Los índices de búsqueda `artists_fts`, `albums_fts`, `tracks_fts` y `genres_ft
 
 Las fechas son epoch en milisegundos. El año y la portada de un álbum no se guardan: se derivan de sus tracks. La unicidad de artistas y álbumes usa índices parciales: el MBID es único si existe y, entre las filas sin MBID, la clave normalizada es única.
 
-Futuro:
-- `playlists(id, name, description, created_at, updated_at)` (M5)
-- `playlist_tracks(id, playlist_id, track_id, position, added_at)` (M5). Tiene id propio para que una canción pueda repetirse en una playlist.
 
 **Identidad:** artistas y álbumes se identifican por MusicBrainz ID si el archivo lo trae y, si no, por nombre o título normalizado. Ver [decisions/0002-identidad-y-bajas.md](decisions/0002-identidad-y-bajas.md).
 
@@ -106,6 +105,10 @@ Ver [decisions/0006-streaming-y-artwork.md](decisions/0006-streaming-y-artwork.m
 - La portada de un álbum es la del primer track que tenga una.
 - Se sirve con `ETag` y cache inmutable, porque el id es el hash del contenido.
 - No se usan imágenes de la carpeta. Cover Art Archive y miniaturas quedan para más adelante.
+
+## Playlists
+
+Ver [decisions/0007-playlists.md](decisions/0007-playlists.md). Cada cambio (agregar, mover, quitar) renumera las posiciones de la playlist en una transacción y devuelve la playlist completa. La cola de reproducción es del cliente.
 
 ## Streaming
 
