@@ -2,7 +2,7 @@
 
 Servidor self-hosted para gestionar y reproducir una biblioteca de música local, con cliente web y app Android (con reproducción offline).
 
-> Estado: **Milestone 2**. La biblioteca se escanea y se navega por la API REST. Todavía no hay búsqueda, streaming, web ni Android.
+> Estado: **Milestone 3**. La biblioteca se escanea, se navega y se busca por la API REST. Todavía no hay streaming, web ni Android.
 
 ## Requisitos
 
@@ -52,7 +52,10 @@ curl 'localhost:4747/api/albums?sort=year'
 curl localhost:4747/api/albums/1                  # álbum con sus tracks
 curl 'localhost:4747/api/tracks?artistId=1'
 curl localhost:4747/api/genres
+curl 'localhost:4747/api/search?q=pink+flo'       # búsqueda global por prefijos
 ```
+
+Al actualizar desde M2, el server aplica la migración de búsqueda al arrancar e indexa la biblioteca existente. No hace falta reescanear.
 
 Para producción:
 
@@ -88,7 +91,7 @@ docs/            arquitectura y registro de decisiones
 - [x] M0: esqueleto del proyecto
 - [x] M1: esquema de biblioteca y scanner (CLI)
 - [x] M2: API de lectura de la biblioteca
-- [ ] M3: búsqueda (SQLite FTS5)
+- [x] M3: búsqueda (SQLite FTS5)
 - [ ] M4: streaming y artwork
 - [ ] M5: playlists
 - [ ] M6–M7: cliente web (navegación, reproductor y cola)

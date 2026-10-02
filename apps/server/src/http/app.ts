@@ -3,6 +3,7 @@ import type { Config } from "../config.js";
 import type { Db } from "../db/connection.js";
 import { registerLibraryRoutes } from "../modules/library/routes.js";
 import { registerScanRoutes } from "../modules/scanner/routes.js";
+import { registerSearchRoutes } from "../modules/search/routes.js";
 import { VERSION } from "../version.js";
 
 export interface AppDeps {
@@ -39,6 +40,7 @@ export function createApp({ config, db, logger = false }: AppDeps) {
   });
 
   registerLibraryRoutes(app, db);
+  registerSearchRoutes(app, db);
   registerScanRoutes(app, db, config);
 
   return app;

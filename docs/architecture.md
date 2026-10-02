@@ -31,8 +31,9 @@ apps/server/src/
 │   └── schemas.ts       # JSON Schemas comunes (id, paginación)
 └── modules/
     ├── library/         # normalize.ts (claves), repository.ts (escrituras), queries.ts (lecturas), routes.ts
-    └── scanner/         # walk.ts, metadata.ts, scanner.ts (orquestación), lock.ts, routes.ts
-                         # próximos: search, artwork, stream, playlists
+    ├── scanner/         # walk.ts, metadata.ts, scanner.ts (orquestación), lock.ts, routes.ts
+    └── search/          # queries.ts (FTS5), routes.ts
+                         # próximos: artwork, stream, playlists
 ```
 
 Reglas:
@@ -43,7 +44,7 @@ Reglas:
 
 ## Esquema de datos
 
-Implementado en las migraciones `001_library` y `002_sort_keys`:
+Implementado en las migraciones `001_library`, `002_sort_keys` y `003_search`:
 
 - `artists(id, name, name_key, sort_name, musicbrainz_id)`
 - `albums(id, title, title_key, artist_id → album artist, musicbrainz_id)`
@@ -52,6 +53,8 @@ Implementado en las migraciones `001_library` y `002_sort_keys`:
 - `scans(id, started_at, finished_at, status, stats JSON)`
 
 Artistas, álbumes y tracks tienen además `sort_key`: el nombre (o el sort name del tag) en minúsculas y sin acentos, para ordenar alfabéticamente, ya que SQLite compara bytes. Lo completa el scanner.
+
+Los índices de búsqueda `artists_fts`, `albums_fts`, `tracks_fts` y `genres_fts` son tablas FTS5 que mantienen los triggers (ver Búsqueda).
 
 Las fechas son epoch en milisegundos. El año de un álbum no se guarda: se deriva de sus tracks. La unicidad de artistas y álbumes usa índices parciales: el MBID es único si existe y, entre las filas sin MBID, la clave normalizada es única.
 
@@ -85,11 +88,14 @@ Ver [api.md](api.md). Notas de implementación:
 - **Validación:** con JSON Schema, lo que trae Fastify, sin dependencias extra.
 - **Relaciones:** las listas grandes se navegan con filtros (`?artistId=`, `?genreId=`) en lugar de embeberse en el detalle. La excepción es el detalle de un álbum, que trae sus tracks.
 
-## Búsqueda (M3)
+## Búsqueda
 
-- Tablas FTS5 (`unicode61 remove_diacritics 2`) para artistas, álbumes y tracks, mantenidas por el scanner en la misma transacción.
-- Consulta por prefijos, ranking con `bm25` y un límite de resultados por categoría.
-- Los géneros usan `LIKE`.
+Ver [decisions/0005-busqueda.md](decisions/0005-busqueda.md).
+
+- Una tabla FTS5 contentless (`unicode61 remove_diacritics 2`) por categoría: artistas, álbumes (título y artista), tracks (título, artista y álbum) y géneros.
+- Se mantienen con triggers sobre las tablas de la biblioteca, en la misma transacción que cada escritura.
+- Cada palabra se busca como prefijo y tienen que aparecer todas. El ranking usa `bm25`, con un límite de resultados por categoría.
+- Con 50.000 tracks sintéticos, una búsqueda tarda menos de 35 ms.
 
 ## Artwork (M4)
 

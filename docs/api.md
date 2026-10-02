@@ -117,6 +117,24 @@ El orden alfabético ignora mayúsculas y acentos ("Ángel" va junto a "Angel").
 
 Los artistas, álbumes y tracks de un género se obtienen con el filtro `genreId` de cada listado.
 
+### Búsqueda
+
+`GET /api/search?q=pink+floyd`: busca en artistas, álbumes, tracks y géneros a la vez.
+
+| Parámetro | Valores |
+|---|---|
+| `q` | texto a buscar (obligatorio, hasta 200 caracteres) |
+| `limit` | resultados por categoría (1–50, por defecto 10) |
+
+```json
+{ "artists": [ ArtistSummary ], "albums": [ AlbumSummary ],
+  "tracks": [ TrackSummary ], "genres": [ { "id": 2, "name": "Rock", "trackCount": 912 } ] }
+```
+
+- Ignora mayúsculas y acentos, y cada palabra se busca como prefijo: `pink flo` encuentra "Pink Floyd".
+- Tienen que aparecer todas las palabras. Los álbumes también se buscan por artista, y los tracks por artista y álbum: `floyd money` encuentra el track "Money" de Pink Floyd.
+- Los resultados se ordenan por relevancia. Un texto sin letras ni números devuelve las cuatro listas vacías.
+
 ### Scan
 
 `POST /api/scan`: lanza un scan en segundo plano y responde `202 { "status": "started" }`, o `409` (ver la tabla de errores). El bloqueo es compartido con `npm run scan`: nunca corren dos scans a la vez.

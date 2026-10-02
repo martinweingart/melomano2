@@ -152,6 +152,11 @@ interface Source {
 const ARTISTS: Source = { from: "artists a", id: "a.id", columns: ARTIST_COLUMNS };
 const ALBUMS: Source = { from: ALBUM_FROM, id: "al.id", columns: ALBUM_COLUMNS };
 const TRACKS: Source = { from: TRACK_FROM, id: "t.id", columns: TRACK_COLUMNS };
+const GENRES: Source = {
+  from: "genres g",
+  id: "g.id",
+  columns: "g.id, g.name, (SELECT count(*) FROM track_genres WHERE genre_id = g.id) AS trackCount",
+};
 
 interface AlbumRow extends Omit<AlbumSummary, "artist"> {
   artistId: number;
@@ -366,6 +371,10 @@ export function createLibraryQueries(db: Db) {
   }
 
   return {
+    artistsByIds: (ids: number[]) => rowsByIds<ArtistSummary>(ARTISTS, ids),
+    albumsByIds: (ids: number[]) => rowsByIds<AlbumRow>(ALBUMS, ids).map(toAlbum),
+    tracksByIds: (ids: number[]) => rowsByIds<TrackRow>(TRACKS, ids).map(toTrack),
+    genresByIds: (ids: number[]) => rowsByIds<GenreSummary>(GENRES, ids),
     listArtists,
     getArtist,
     listAlbums,
