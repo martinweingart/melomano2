@@ -74,3 +74,51 @@ export const NoteIcon = (p: IconProps) => (
     <path d="M9 17.5V6.6l10-2.1v10.9a2.5 2.5 0 1 1-2-2.45V7l-6 1.27v9.23a2.5 2.5 0 1 1-2-2.45Z" />
   </Icon>
 );
+export const MoreIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <circle cx="5" cy="12" r="2" />
+    <circle cx="12" cy="12" r="2" />
+    <circle cx="19" cy="12" r="2" />
+  </Icon>
+);
+export const GripIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <circle cx="9" cy="6" r="1.5" />
+    <circle cx="15" cy="6" r="1.5" />
+    <circle cx="9" cy="12" r="1.5" />
+    <circle cx="15" cy="12" r="1.5" />
+    <circle cx="9" cy="18" r="1.5" />
+    <circle cx="15" cy="18" r="1.5" />
+  </Icon>
+);
+export const RepeatIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M7 7h10V4l4 4-4 4V9H7v4H5V9a2 2 0 0 1 2-2Zm10 10H7v3l-4-4 4-4v3h10v-4h2v4a2 2 0 0 1-2 2Z" />
+  </Icon>
+);
+export const RepeatOneIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M7 7h10V4l4 4-4 4V9H7v4H5V9a2 2 0 0 1 2-2Zm10 10H7v3l-4-4 4-4v3h10v-4h2v4a2 2 0 0 1-2 2Z" />
+    <path d="M11.2 10.2 13 9.5V15h-1.5v-3.6l-.3.1z" />
+  </Icon>
+);
+export const RefreshIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M12 5a7 7 0 0 1 6.32 4H15v2h6V5h-2v2.3A9 9 0 0 0 3 12h2a7 7 0 0 1 7-7Zm7 7a7 7 0 0 1-13.32 3H9v-2H3v6h2v-2.3A9 9 0 0 0 21 12Z" />
+  </Icon>
+);
+export const TrashIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M9 3h6l1 2h4v2H4V5h4zm-3 6h12l-1 11a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1zm4 2v8h1.5v-8zm2.5 0v8H14v-8z" />
+  </Icon>
+);
+export const EditIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="m14.06 6.19 3.75 3.75L8.75 19H5v-3.75zm1.41-1.41 1.83-1.83a1 1 0 0 1 1.41 0l2.34 2.34a1 1 0 0 1 0 1.41l-1.83 1.83z" />
+  </Icon>
+);
+export const PlaylistIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4 6h11v2H4zm0 5h11v2H4zm0 5h7v2H4zm13-9h4v2h-2v7.5a2.5 2.5 0 1 1-2-2.45z" />
+  </Icon>
+);

@@ -23,17 +23,16 @@
 5. **Cada entrada de la cola tiene una clave propia**, así un mismo track puede estar repetido.
    - **Hacer clic en una canción reproduce solo esa canción:** se inserta después de la actual y empieza a sonar, y el resto de la cola sigue después. El resto de la lista no se encola. "Reproducir" en un álbum, artista o género reemplaza la cola con todos sus tracks.
    - **"A continuación"** inserta después de la actual y **"Agregar a la cola"** agrega al final. Ninguna de las dos interrumpe lo que suena.
-   - **Al terminar la cola, la reproducción se detiene.**
+   - **Al terminar la cola, la reproducción se detiene**, salvo con un modo de repetición (ver 0009).
    - La barra de posición no tiene estado propio: muestra siempre la posición del `<audio>` (con sus eventos y además leyéndola cada 250 ms) y cada cambio hace el seek en el momento, también mientras se arrastra.
 6. **El estado que tiene que sobrevivir a la navegación va en la URL:** el orden de los listados (`?sort=`), la pestaña de un género (`?tab=`) y la búsqueda (`/search?q=`).
 7. **Scroll infinito** de 100 en 100, con `IntersectionObserver`. "Reproducir todo" en un artista o un género pide todas las páginas (de 500) antes de armar la cola.
-8. **Acciones de fila en pantallas táctiles:** con mouse aparecen al pasar por encima; con pantalla táctil (`pointer: coarse`) están siempre visibles.
+8. **Acciones de fila en pantallas táctiles:** con mouse aparecen al pasar por encima; con pantalla táctil (`pointer: coarse`) están siempre visibles. Desde M7 se agrupan en un menú "⋯" (ver 0009).
 9. **Tema claro u oscuro según el sistema**, con variables CSS que Tailwind usa como colores (`bg-surface`, `text-muted`…).
 
-## Pendiente (M7)
+## Siguiente
 
-- Playlists en la web (incluidas en los resultados de búsqueda, que la API ya devuelve), lanzar un scan, guardar la cola entre recargas, Media Session (teclas multimedia y controles del sistema).
-- Modos de repetición: repetir la cola o la canción.
+Playlists, scan, cola persistente, modos de repetición y Media Session: ver [0009](0009-web-playlists-y-reproduccion.md).
 
 ## Más adelante
 

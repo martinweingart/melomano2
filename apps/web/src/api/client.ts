@@ -9,8 +9,8 @@ export class ApiError extends Error {
   }
 }
 
-export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(path, { signal });
+async function request<T>(path: string, init: RequestInit): Promise<T> {
+  const response = await fetch(path, init);
   if (!response.ok) {
     const body = await response.json().catch(() => undefined);
     throw new ApiError(
@@ -19,8 +19,20 @@ export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T>
       body?.error?.message ?? `HTTP ${response.status}`,
     );
   }
-  return response.json() as Promise<T>;
+  // 204 No Content (e.g. a delete) has no body.
+  return (response.status === 204 ? undefined : response.json()) as Promise<T>;
 }
+
+export const getJson = <T>(path: string, signal?: AbortSignal) => request<T>(path, { signal });
+
+/** POST, PUT, PATCH or DELETE, with an optional JSON body. */
+export const sendJson = <T>(method: string, path: string, body?: unknown) =>
+  request<T>(
+    path,
+    body === undefined
+      ? { method }
+      : { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+  );
 
 /** Builds `path?key=value` skipping undefined values. */
 export function withQuery(path: string, params: Record<string, string | number | undefined>) {

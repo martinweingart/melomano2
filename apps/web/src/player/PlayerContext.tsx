@@ -6,107 +6,18 @@ import {
   useEffect,
   useMemo,
   useReducer,
+  useRef,
   useState,
 } from "react";
 import { streamUrl } from "../api/client";
+import { useMediaSession } from "./mediaSession";
+import { type QueueEntry, queueReducer, type RepeatMode } from "./queue";
+import { loadPosition, loadQueue, savePosition, saveQueue } from "./storage";
 
-/** A queue entry. `key` tells apart repeated tracks. */
-export interface QueueEntry {
-  key: number;
-  track: TrackSummary;
-}
+export type { QueueEntry, RepeatMode };
 
-interface State {
-  queue: QueueEntry[];
-  /** Index of the current entry, -1 if there is none. */
-  index: number;
-  /** Whether the user wants it playing (the audio element follows). */
-  playing: boolean;
-  /** Track that could not be played, for the player bar. */
-  failed?: TrackSummary;
-}
-
-type Action =
-  | { type: "play"; tracks: TrackSummary[]; start: number }
-  | { type: "playNow"; tracks: TrackSummary[] }
-  | { type: "enqueue"; tracks: TrackSummary[] }
-  | { type: "playNext"; tracks: TrackSummary[] }
-  | { type: "jump"; index: number }
-  | { type: "next" }
-  | { type: "previous" }
-  | { type: "ended" }
-  | { type: "failed" }
-  | { type: "setPlaying"; playing: boolean }
-  | { type: "remove"; index: number }
-  | { type: "clear" };
-
-let nextKey = 1;
-const toEntries = (tracks: TrackSummary[]) => tracks.map((track) => ({ key: nextKey++, track }));
-
-const EMPTY: State = { queue: [], index: -1, playing: false };
-
-function reducer(state: State, action: Action): State {
-  const { queue, index } = state;
-  switch (action.type) {
-    case "play":
-      if (action.tracks.length === 0) return state;
-      return { queue: toEntries(action.tracks), index: action.start, playing: true };
-    case "playNow": {
-      // Right after the current entry, so the rest of the queue still plays afterwards.
-      if (action.tracks.length === 0) return state;
-      const at = index + 1;
-      return {
-        queue: [...queue.slice(0, at), ...toEntries(action.tracks), ...queue.slice(at)],
-        index: at,
-        playing: true,
-      };
-    }
-    case "enqueue":
-      return {
-        ...state,
-        queue: [...queue, ...toEntries(action.tracks)],
-        index: index === -1 && action.tracks.length > 0 ? 0 : index,
-      };
-    case "playNext": {
-      const at = index + 1;
-      return {
-        ...state,
-        queue: [...queue.slice(0, at), ...toEntries(action.tracks), ...queue.slice(at)],
-        index: index === -1 && action.tracks.length > 0 ? 0 : index,
-      };
-    }
-    case "jump":
-      return { ...state, index: action.index, playing: true, failed: undefined };
-    case "next":
-      return index < queue.length - 1 ? { ...state, index: index + 1, failed: undefined } : state;
-    case "previous":
-      return index > 0 ? { ...state, index: index - 1, failed: undefined } : state;
-    case "ended":
-      // At the end of the queue, stop on the last track.
-      return index < queue.length - 1
-        ? { ...state, index: index + 1, playing: true }
-        : { ...state, playing: false };
-    case "failed": {
-      const failed = queue[index]?.track;
-      return index < queue.length - 1
-        ? { ...state, index: index + 1, failed }
-        : { ...state, playing: false, failed };
-    }
-    case "setPlaying":
-      return state.playing === action.playing ? state : { ...state, playing: action.playing };
-    case "remove": {
-      const rest = queue.filter((_, i) => i !== action.index);
-      if (rest.length === 0) return EMPTY;
-      // Removing the current entry moves on to the one that took its place.
-      const newIndex = action.index < index ? index - 1 : Math.min(index, rest.length - 1);
-      const playing =
-        action.index === index && action.index === rest.length ? false : state.playing;
-      return { ...state, queue: rest, index: newIndex, playing };
-    }
-    case "clear":
-      return EMPTY;
-  }
-}
+// While playing, the position is saved at most this often (and always on pause and on leaving).
+const SAVE_POSITION_EVERY_MS = 5000;
 
 export interface Player {
   audio: HTMLAudioElement;
@@ -114,6 +25,7 @@ export interface Player {
   index: number;
   current: QueueEntry | undefined;
   playing: boolean;
+  repeat: RepeatMode;
   failed: TrackSummary | undefined;
   /** Replaces the queue with `tracks` and plays `tracks[start]`. */
   play(tracks: TrackSummary[], start?: number): void;
@@ -129,15 +41,22 @@ export interface Player {
   /** Restarts the track if it has played for a few seconds, otherwise goes back one. */
   previous(): void;
   seek(seconds: number): void;
+  move(from: number, to: number): void;
   remove(index: number): void;
   clear(): void;
+  /** Off → repeat the queue → repeat the track → off. */
+  cycleRepeat(): void;
 }
+
+const NEXT_REPEAT: Record<RepeatMode, RepeatMode> = { off: "all", all: "one", one: "off" };
 
 const PlayerContext = createContext<Player | null>(null);
 
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const [audio] = useState(() => new Audio());
-  const [state, dispatch] = useReducer(reducer, EMPTY);
+  // The queue saved in this browser comes back paused, at the saved position.
+  const [state, dispatch] = useReducer(queueReducer, undefined, loadQueue);
+  const restorePosition = useRef(loadPosition());
   const current = state.queue[state.index];
   const currentKey = current?.key;
   const currentId = current?.track.id;
@@ -146,14 +65,30 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: reload when the entry changes, even if the track is the same
   useEffect(() => {
     if (currentId === undefined) {
+      restorePosition.current = 0;
       audio.removeAttribute("src");
       audio.load();
-    } else {
-      audio.src = streamUrl(currentId);
+      return;
+    }
+    audio.src = streamUrl(currentId);
+    const position = restorePosition.current;
+    if (position > 0) {
+      const src = audio.src;
+      audio.addEventListener(
+        "loadedmetadata",
+        () => {
+          // Only for the restored track, not for another one chosen before it loaded.
+          if (audio.src === src) audio.currentTime = position;
+          restorePosition.current = 0;
+        },
+        { once: true },
+      );
     }
   }, [audio, currentKey, currentId]);
 
-  // Play or pause; runs after the effect above when the track changes.
+  // Play or pause; runs after the effect above when the track changes. `restart` plays the
+  // same entry again: play() on an ended element starts over.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: restart is a trigger, not read
   useEffect(() => {
     if (currentKey === undefined) return;
     if (state.playing) {
@@ -167,7 +102,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     } else {
       audio.pause();
     }
-  }, [audio, state.playing, currentKey]);
+  }, [audio, state.playing, currentKey, state.restart]);
 
   // Follow the element when something else plays or pauses it (e.g. media keys).
   useEffect(() => {
@@ -190,6 +125,32 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     };
   }, [audio]);
 
+  // Persistence: the queue when it changes, the position now and then.
+  const { queue, index, repeat } = state;
+  useEffect(() => saveQueue({ queue, index, repeat }), [queue, index, repeat]);
+  useEffect(() => {
+    let lastSave = 0;
+    const save = () => {
+      // Before the restored position is applied, currentTime is still 0.
+      if (restorePosition.current === 0) savePosition(audio.currentTime);
+    };
+    const onTimeUpdate = () => {
+      if (Date.now() - lastSave < SAVE_POSITION_EVERY_MS) return;
+      lastSave = Date.now();
+      save();
+    };
+    audio.addEventListener("timeupdate", onTimeUpdate);
+    audio.addEventListener("pause", save);
+    audio.addEventListener("seeked", save);
+    window.addEventListener("pagehide", save);
+    return () => {
+      audio.removeEventListener("timeupdate", onTimeUpdate);
+      audio.removeEventListener("pause", save);
+      audio.removeEventListener("seeked", save);
+      window.removeEventListener("pagehide", save);
+    };
+  }, [audio]);
+
   const player = useMemo<Player>(
     () => ({
       audio,
@@ -197,6 +158,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       index: state.index,
       current,
       playing: state.playing,
+      repeat: state.repeat,
       failed: state.failed,
       play: (tracks, start = 0) => dispatch({ type: "play", tracks, start }),
       playNow: (tracks) => dispatch({ type: "playNow", tracks }),
@@ -209,17 +171,24 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       toggle: () => dispatch({ type: "setPlaying", playing: !state.playing }),
       next: () => dispatch({ type: "next" }),
       previous: () => {
-        if (audio.currentTime > 3 || state.index <= 0) audio.currentTime = 0;
-        else dispatch({ type: "previous" });
+        if (audio.currentTime > 3 || (state.index <= 0 && state.repeat !== "all")) {
+          audio.currentTime = 0;
+        } else {
+          dispatch({ type: "previous" });
+        }
       },
       seek: (seconds) => {
         audio.currentTime = seconds;
       },
+      move: (from, to) => dispatch({ type: "move", from, to }),
       remove: (index) => dispatch({ type: "remove", index }),
       clear: () => dispatch({ type: "clear" }),
+      cycleRepeat: () => dispatch({ type: "setRepeat", repeat: NEXT_REPEAT[state.repeat] }),
     }),
     [audio, state, current],
   );
+
+  useMediaSession(player);
 
   return <PlayerContext value={player}>{children}</PlayerContext>;
 }

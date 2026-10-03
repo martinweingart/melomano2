@@ -2,7 +2,7 @@
 
 Servidor self-hosted para gestionar y reproducir una biblioteca de música local, con cliente web y app Android (con reproducción offline).
 
-> Estado: **Milestone 6**. Cliente web para navegar, buscar y reproducir la biblioteca, con cola de reproducción. La API REST además maneja playlists, que llegan a la web en M7. Todavía no hay Android.
+> Estado: **Milestone 7**. Cliente web para navegar, buscar y reproducir la biblioteca, con cola de reproducción persistente, modos de repetición, playlists, actualización de la biblioteca y controles multimedia del sistema. Todavía no hay Android.
 
 ## Requisitos
 
@@ -115,7 +115,7 @@ docs/            arquitectura y registro de decisiones
 - [x] M4: streaming y artwork
 - [x] M5: playlists
 - [x] M6: cliente web (navegación, búsqueda, reproductor y cola)
-- [ ] M7: cliente web (playlists, scan, cola persistente, modos de repetición, Media Session)
+- [x] M7: cliente web (playlists, scan, cola persistente, modos de repetición, Media Session)
 - [ ] M8: Android (navegación y streaming)
 - [ ] M9: Android offline
 

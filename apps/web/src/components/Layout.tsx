@@ -2,24 +2,26 @@ import { useEffect, useState } from "react";
 import { NavLink, Outlet, ScrollRestoration, useLocation, useNavigate } from "react-router";
 import { PlayerBar } from "../player/PlayerBar";
 import { SearchIcon } from "./icons";
+import { ScanButton } from "./ScanButton";
 
 const LINKS = [
   { to: "/albums", label: "Álbumes" },
   { to: "/artists", label: "Artistas" },
   { to: "/tracks", label: "Canciones" },
   { to: "/genres", label: "Géneros" },
+  { to: "/playlists", label: "Playlists" },
   { to: "/queue", label: "Cola" },
 ];
 
 export function Layout() {
   return (
     <div className="min-h-screen pb-24 md:pl-56">
-      <aside className="z-10 border-b border-line bg-bg px-4 py-3 md:fixed md:inset-y-0 md:left-0 md:w-56 md:border-r md:border-b-0 md:py-6">
+      <aside className="z-10 flex items-center gap-2 border-b border-line bg-bg px-4 py-3 md:fixed md:inset-y-0 md:left-0 md:w-56 md:flex-col md:items-stretch md:border-r md:border-b-0 md:py-6">
         <NavLink to="/" className="mb-6 hidden items-center gap-2 px-2 text-xl font-bold md:flex">
           <img src="/favicon.svg" alt="" className="size-7" />
           Melómano
         </NavLink>
-        <nav className="flex gap-1 overflow-x-auto md:flex-col">
+        <nav className="flex min-w-0 flex-1 gap-1 overflow-x-auto md:flex-none md:flex-col">
           {LINKS.map(({ to, label }) => (
             <NavLink
               key={to}
@@ -34,6 +36,7 @@ export function Layout() {
             </NavLink>
           ))}
         </nav>
+        <ScanButton />
       </aside>
       <div className="mx-auto max-w-7xl px-4 py-4 md:px-8">
         <SearchBox />

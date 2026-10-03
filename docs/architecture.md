@@ -118,22 +118,25 @@ Ver [decisions/0007-playlists.md](decisions/0007-playlists.md). Cada cambio (agr
 
 ## Web
 
-Ver [decisions/0008-cliente-web.md](decisions/0008-cliente-web.md).
+Ver [decisions/0008-cliente-web.md](decisions/0008-cliente-web.md) y [decisions/0009-web-playlists-y-reproduccion.md](decisions/0009-web-playlists-y-reproduccion.md).
 
 ```text
 apps/web/src/
-├── main.tsx             # rutas, QueryClient y PlayerProvider
+├── main.tsx             # rutas, QueryClient, ToastProvider y PlayerProvider
 ├── index.css            # Tailwind y colores del tema (claro/oscuro según el sistema)
-├── api/                 # client.ts (fetch, errores, URLs) y queries.ts (hooks de TanStack Query)
-├── player/              # PlayerContext.tsx (cola + <audio>) y PlayerBar.tsx
-├── components/          # Layout, TrackList, AlbumGrid, ArtistList, Cover, íconos…
-├── pages/               # una por ruta: álbumes, artistas, canciones, géneros, búsqueda, cola
-└── lib/                 # formato, parámetros de la URL, debounce
+├── api/                 # client.ts (fetch, errores, URLs) y hooks de TanStack Query:
+│                        # queries.ts (biblioteca), playlists.ts, scan.ts
+├── player/              # PlayerContext.tsx (<audio>), queue.ts (reducer de la cola),
+│                        # storage.ts (localStorage), mediaSession.ts, PlayerBar.tsx
+├── components/          # Layout, TrackList, TrackMenu, Menu, PlaylistDialog, Toast, ScanButton…
+├── pages/               # una por ruta: álbumes, artistas, canciones, géneros, playlists, búsqueda, cola
+└── lib/                 # formato, parámetros de la URL, debounce, useReorder (arrastrar)
 ```
 
 - En producción, el server sirve el build en el mismo puerto que la API, con fallback a `index.html` para las rutas del cliente. En desarrollo la sirve Vite, que redirige `/api` al server.
 - Los tipos de las respuestas vienen de `apps/server/src/api-types.ts` (solo `import type`).
-- **Reproductor:** un único `<audio>` que sigue el estado de un reducer (cola, índice actual, reproduciendo o no). La cola tiene claves propias, así un track puede repetirse, y es independiente de las playlists.
+- **Reproductor:** un único `<audio>` que sigue el estado de un reducer (cola, índice actual, reproduciendo o no, modo de repetición). La cola tiene claves propias, así un track puede repetirse, y es independiente de las playlists. Se guarda en `localStorage`, por navegador.
+- **Cambios:** las mutaciones guardan en la cache la respuesta del server e invalidan los listados afectados. Mover o quitar entradas de una playlist se aplica antes de que responda el server, y se revierte si falla.
 - El orden de los listados, la pestaña de un género y la búsqueda van en la URL.
 
 ## Testing

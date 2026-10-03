@@ -8,10 +8,18 @@ import {
   PlayIcon,
   PreviousIcon,
   QueueIcon,
+  RepeatIcon,
+  RepeatOneIcon,
   VolumeIcon,
 } from "../components/icons";
 import { formatDuration } from "../lib/format";
 import { useAudioTime, usePlayer } from "./PlayerContext";
+
+const REPEAT_LABELS = {
+  off: "Repetir: no (al terminar la cola se detiene)",
+  all: "Repetir: la cola",
+  one: "Repetir: la canción",
+} as const;
 
 export function PlayerBar() {
   const player = usePlayer();
@@ -62,10 +70,23 @@ export function PlayerBar() {
           <ControlButton
             label="Siguiente"
             onClick={player.next}
-            disabled={disabled || player.index >= player.queue.length - 1}
+            disabled={
+              disabled || (player.index >= player.queue.length - 1 && player.repeat !== "all")
+            }
           >
             <NextIcon />
           </ControlButton>
+          <button
+            type="button"
+            onClick={player.cycleRepeat}
+            aria-label={REPEAT_LABELS[player.repeat]}
+            title={REPEAT_LABELS[player.repeat]}
+            className={`rounded-full p-2 hover:text-text ${
+              player.repeat === "off" ? "text-muted" : "text-accent"
+            }`}
+          >
+            {player.repeat === "one" ? <RepeatOneIcon /> : <RepeatIcon />}
+          </button>
         </div>
         {failed ? (
           <p className="text-xs text-red-500">No se pudo reproducir «{failed.title}»</p>

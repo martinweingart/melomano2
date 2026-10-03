@@ -1,9 +1,11 @@
 import type { TrackSummary } from "@melomano/api-types";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type Key, type ReactNode } from "react";
 import { Link } from "react-router";
 import { formatDuration } from "../lib/format";
+import { useReorder } from "../lib/useReorder";
 import { usePlayer } from "../player/PlayerContext";
-import { PlayIcon, PlayNextIcon, PlusIcon } from "./icons";
+import { GripIcon, PlayIcon } from "./icons";
+import { TrackMenu } from "./TrackMenu";
 
 interface Props {
   tracks: TrackSummary[];
@@ -13,7 +15,25 @@ interface Props {
   showAlbum?: boolean;
   /** Shows "Disco N" headings when the tracks span several discs. */
   discHeadings?: boolean;
+  /** Key of each row (default: track id and position). */
+  rowKey?: (index: number) => Key;
+  /** Enables drag-to-reorder with a handle on each row. */
+  onMove?: (from: number, to: number) => void;
+  /** Extra items for a row's menu (e.g. "remove from playlist"). */
+  menuExtra?: (index: number) => ReactNode;
+  /** The playlist being shown, not offered in "add to playlist". */
+  playlistId?: number;
 }
+
+// Static class names so Tailwind generates them: [handle] number | title | album? | actions.
+const COLUMNS = {
+  plain: "grid-cols-[2.5rem_minmax(0,1fr)_auto]",
+  album:
+    "grid-cols-[2.5rem_minmax(0,1fr)_auto] md:grid-cols-[2.5rem_minmax(0,3fr)_minmax(0,2fr)_auto]",
+  handle: "grid-cols-[1.5rem_2.5rem_minmax(0,1fr)_auto]",
+  handleAlbum:
+    "grid-cols-[1.5rem_2.5rem_minmax(0,1fr)_auto] md:grid-cols-[1.5rem_2.5rem_minmax(0,3fr)_minmax(0,2fr)_auto]",
+};
 
 export function TrackList({
   tracks,
@@ -21,33 +41,49 @@ export function TrackList({
   showArtist = true,
   showAlbum = true,
   discHeadings = false,
+  rowKey,
+  onMove,
+  menuExtra,
+  playlistId,
 }: Props) {
   const player = usePlayer();
+  const reorder = useReorder(tracks.length, onMove ?? (() => {}));
   // Clicking a track plays only that track: the rest of the list is not queued.
   const play = (track: TrackSummary) => player.playNow([track]);
   const currentId = player.current?.track.id;
   const multiDisc = discHeadings && new Set(tracks.map((track) => track.discNumber ?? 1)).size > 1;
+  const columns =
+    COLUMNS[onMove ? (showAlbum ? "handleAlbum" : "handle") : showAlbum ? "album" : "plain"];
 
   return (
-    <ol className="divide-y divide-line/60">
+    <ol className={`divide-y divide-line/60 ${reorder.dragging ? "select-none" : ""}`}>
       {tracks.map((track, i) => {
         const disc = track.discNumber ?? 1;
         const newDisc = multiDisc && (i === 0 || (tracks[i - 1]?.discNumber ?? 1) !== disc);
         const isCurrent = track.id === currentId;
         return (
-          // A list may repeat a track (e.g. a playlist), so the position is part of the key.
-          // biome-ignore lint/suspicious/noArrayIndexKey: lists are replaced, never reordered in place
-          <Fragment key={`${track.id}-${i}`}>
+          // A list may repeat a track (e.g. a playlist), so the position is part of the default key.
+          <Fragment key={rowKey ? rowKey(i) : `${track.id}-${i}`}>
             {newDisc && (
               <li className="pt-4 pb-1 text-xs font-semibold tracking-wide text-muted uppercase">
                 Disco {disc}
               </li>
             )}
             <li
-              className={`group grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-3 rounded px-2 py-1.5 hover:bg-surface ${
-                showAlbum ? "md:grid-cols-[2.5rem_minmax(0,3fr)_minmax(0,2fr)_auto]" : ""
-              }`}
+              ref={onMove ? reorder.rowRef(i) : undefined}
+              className={`group grid items-center gap-3 rounded px-2 py-1.5 hover:bg-surface ${columns} ${reorder.rowClass(i)}`}
             >
+              {onMove && (
+                <button
+                  type="button"
+                  aria-label={`Mover ${track.title} (flechas arriba y abajo)`}
+                  title="Arrastrar para mover"
+                  {...reorder.handleProps(i)}
+                  className="grid h-8 cursor-grab place-items-center text-muted hover:text-text active:cursor-grabbing"
+                >
+                  <GripIcon width={18} height={18} />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => play(track)}
@@ -85,48 +121,21 @@ export function TrackList({
                 </Link>
               )}
               <div className="flex items-center gap-1">
-                {/* Shown on hover with a mouse, always on touch screens (they have no hover). */}
-                <span className="hidden items-center gap-1 group-focus-within:flex group-hover:flex pointer-coarse:flex">
-                  <RowAction
-                    label="Reproducir a continuación"
-                    onClick={() => player.playNext([track])}
-                  >
-                    <PlayNextIcon width={18} height={18} />
-                  </RowAction>
-                  <RowAction label="Agregar a la cola" onClick={() => player.enqueue([track])}>
-                    <PlusIcon width={18} height={18} />
-                  </RowAction>
-                </span>
                 <span className="w-12 text-right text-sm text-muted tabular-nums">
                   {formatDuration(track.durationMs)}
                 </span>
+                {/* Shown on hover with a mouse, always on touch screens (they have no hover). */}
+                <TrackMenu
+                  track={track}
+                  extra={menuExtra?.(i)}
+                  excludePlaylist={playlistId}
+                  className="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-100"
+                />
               </div>
             </li>
           </Fragment>
         );
       })}
     </ol>
-  );
-}
-
-function RowAction({
-  label,
-  onClick,
-  children,
-}: {
-  label: string;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      title={label}
-      className="rounded p-1 text-muted hover:bg-surface-2 hover:text-text"
-    >
-      {children}
-    </button>
   );
 }

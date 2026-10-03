@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router";
 import { useSearch } from "../api/queries";
 import { AlbumGrid } from "../components/AlbumGrid";
 import { ArtistList } from "../components/ArtistList";
+import { PlaylistGrid } from "../components/PlaylistGrid";
 import { Empty, ErrorMessage, Loading } from "../components/states";
 import { TrackList } from "../components/TrackList";
 import { useDebounced } from "../lib/useDebounced";
@@ -16,8 +17,8 @@ export function SearchPage() {
   if (q.trim() === "") return <Empty>Escribí para buscar en toda la biblioteca.</Empty>;
   if (search.isPending) return <Loading />;
   if (search.isError) return <ErrorMessage error={search.error} />;
-  const { artists, albums, tracks, genres } = search.data;
-  if (artists.length + albums.length + tracks.length + genres.length === 0) {
+  const { artists, albums, tracks, genres, playlists } = search.data;
+  if (artists.length + albums.length + tracks.length + genres.length + playlists.length === 0) {
     return <Empty>No hay resultados para «{q.trim()}».</Empty>;
   }
 
@@ -36,6 +37,11 @@ export function SearchPage() {
       {albums.length > 0 && (
         <Section title="Álbumes">
           <AlbumGrid albums={albums} />
+        </Section>
+      )}
+      {playlists.length > 0 && (
+        <Section title="Playlists">
+          <PlaylistGrid playlists={playlists} />
         </Section>
       )}
       {genres.length > 0 && (

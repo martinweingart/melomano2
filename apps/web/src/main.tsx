@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { createBrowserRouter, Navigate } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { Layout } from "./components/Layout";
+import { ToastProvider } from "./components/Toast";
 import "./index.css";
 import { AlbumPage } from "./pages/AlbumPage";
 import { AlbumsPage } from "./pages/AlbumsPage";
@@ -12,6 +13,8 @@ import { ArtistsPage } from "./pages/ArtistsPage";
 import { GenrePage } from "./pages/GenrePage";
 import { GenresPage } from "./pages/GenresPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import { PlaylistPage } from "./pages/PlaylistPage";
+import { PlaylistsPage } from "./pages/PlaylistsPage";
 import { QueuePage } from "./pages/QueuePage";
 import { SearchPage } from "./pages/SearchPage";
 import { TracksPage } from "./pages/TracksPage";
@@ -36,6 +39,8 @@ const router = createBrowserRouter([
       { path: "tracks", element: <TracksPage /> },
       { path: "genres", element: <GenresPage /> },
       { path: "genres/:id", element: <GenrePage /> },
+      { path: "playlists", element: <PlaylistsPage /> },
+      { path: "playlists/:id", element: <PlaylistPage /> },
       { path: "search", element: <SearchPage /> },
       { path: "queue", element: <QueuePage /> },
       { path: "*", element: <NotFoundPage /> },
@@ -49,9 +54,11 @@ if (!root) throw new Error("Missing #root");
 createRoot(root).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <PlayerProvider>
-        <RouterProvider router={router} />
-      </PlayerProvider>
+      <ToastProvider>
+        <PlayerProvider>
+          <RouterProvider router={router} />
+        </PlayerProvider>
+      </ToastProvider>
     </QueryClientProvider>
   </StrictMode>,
 );
