@@ -1,92 +1,35 @@
+import type {
+  AlbumDetail,
+  AlbumSort,
+  AlbumSummary,
+  ArtistDetail,
+  ArtistSort,
+  ArtistSummary,
+  GenreDetail,
+  GenreSummary,
+  Page,
+  Paging,
+  Ref,
+  TrackDetail,
+  TrackSort,
+  TrackSummary,
+} from "../../api-types.js";
 import type { Db } from "../../db/connection.js";
 
-export interface Paging {
-  limit: number;
-  offset: number;
-}
-
-export interface Page<T> extends Paging {
-  items: T[];
-  total: number;
-}
-
-export interface Ref {
-  id: number;
-  name: string;
-}
-
-export interface ArtistSummary {
-  id: number;
-  name: string;
-  albumCount: number;
-  trackCount: number;
-}
-
-export interface ArtistDetail extends ArtistSummary {
-  sortName: string | null;
-  musicbrainzId: string | null;
-  albums: AlbumSummary[];
-}
-
-export interface AlbumSummary {
-  id: number;
-  title: string;
-  artist: Ref;
-  year: number | null;
-  trackCount: number;
-  durationMs: number;
-  coverId: string | null;
-}
-
-export interface AlbumDetail extends AlbumSummary {
-  musicbrainzId: string | null;
-  tracks: TrackSummary[];
-}
-
-export interface TrackSummary {
-  id: number;
-  title: string;
-  artist: Ref;
-  album: { id: number; title: string };
-  discNumber: number | null;
-  trackNumber: number | null;
-  year: number | null;
-  durationMs: number | null;
-  coverId: string | null;
-}
-
-export interface TrackDetail extends TrackSummary {
-  albumArtist: Ref;
-  genres: Ref[];
-  codec: string | null;
-  container: string | null;
-  bitrate: number | null;
-  sampleRate: number | null;
-  fileSize: number;
-  musicbrainzId: string | null;
-  createdAt: number;
-  updatedAt: number;
-}
-
-export interface GenreSummary {
-  id: number;
-  name: string;
-  trackCount: number;
-}
-
-export interface GenreDetail extends Ref {
-  artistCount: number;
-  albumCount: number;
-  trackCount: number;
-}
-
-export const ARTIST_SORTS = ["name", "recent"] as const;
-export const ALBUM_SORTS = ["title", "artist", "year", "recent"] as const;
-export const TRACK_SORTS = ["artist", "title", "album", "recent"] as const;
-
-export type ArtistSort = (typeof ARTIST_SORTS)[number];
-export type AlbumSort = (typeof ALBUM_SORTS)[number];
-export type TrackSort = (typeof TRACK_SORTS)[number];
+// The first one is the default.
+export const ARTIST_SORTS = ["name", "recent"] as const satisfies readonly ArtistSort[];
+export const ALBUM_SORTS = [
+  "title",
+  "artist",
+  "year",
+  "recent",
+] as const satisfies readonly AlbumSort[];
+export const TRACK_SORTS = [
+  "artist",
+  "title",
+  "album",
+  "recent",
+] as const satisfies readonly TrackSort[];
 
 /** SQLite treats a negative LIMIT as "no limit"; used for embedded lists. */
 const ALL: Paging = { limit: -1, offset: 0 };

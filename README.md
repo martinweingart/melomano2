@@ -2,7 +2,7 @@
 
 Servidor self-hosted para gestionar y reproducir una biblioteca de música local, con cliente web y app Android (con reproducción offline).
 
-> Estado: **Milestone 5**. La API REST permite escanear, navegar, buscar y reproducir la biblioteca, con portadas y playlists. Todavía no hay cliente web ni Android.
+> Estado: **Milestone 6**. Cliente web para navegar, buscar y reproducir la biblioteca, con cola de reproducción. La API REST además maneja playlists, que llegan a la web en M7. Todavía no hay Android.
 
 ## Requisitos
 
@@ -15,8 +15,10 @@ Servidor self-hosted para gestionar y reproducir una biblioteca de música local
 npm install
 npm run lint      # Biome (lint + formato)
 npm run typecheck
-npm run dev       # server en modo watch en http://localhost:4747
+npm run dev       # server (http://localhost:4747) y web (http://localhost:5173), en modo watch
 ```
+
+En desarrollo, la web se abre en **http://localhost:5173**: Vite la recarga al guardar y redirige `/api` al server. También se puede levantar cada parte por separado con `npm run dev:server` y `npm run dev:web`.
 
 Verificar que el server responde:
 
@@ -75,10 +77,12 @@ Al actualizar desde M2, el server aplica la migración de búsqueda al arrancar 
 Para producción:
 
 ```sh
-npm run build
-npm start
+npm run build                        # compila la web (apps/web/dist) y el server
+npm start                            # API y web en http://localhost:4747
 node apps/server/dist/cli.js scan   # desde apps/server si se usa un DATA_DIR relativo
 ```
+
+En producción, el server sirve la web en el mismo puerto que la API. Si la web no está compilada, solo sirve la API.
 
 ## Configuración
 
@@ -96,10 +100,11 @@ Se configura con variables de entorno. Opcionalmente se pueden poner en un archi
 
 ```text
 apps/server/     API, scanner y base de datos (Node.js + TypeScript + SQLite)
+apps/web/        cliente web (Vite + React + TanStack Query + Tailwind)
 docs/            arquitectura y registro de decisiones
 ```
 
-`apps/web` y `apps/android` se crean en sus milestones.
+`apps/android` se crea en su milestone.
 
 ## Roadmap
 
@@ -109,7 +114,8 @@ docs/            arquitectura y registro de decisiones
 - [x] M3: búsqueda (SQLite FTS5)
 - [x] M4: streaming y artwork
 - [x] M5: playlists
-- [ ] M6–M7: cliente web (navegación, reproductor y cola)
+- [x] M6: cliente web (navegación, búsqueda, reproductor y cola)
+- [ ] M7: cliente web (playlists, scan, cola persistente, modos de repetición, Media Session)
 - [ ] M8: Android (navegación y streaming)
 - [ ] M9: Android offline
 

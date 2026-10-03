@@ -10,7 +10,9 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "npm run dev -w @melomano/server",
+    "dev": "concurrently --names server,web --prefix-colors blue,magenta \"npm run dev -w @melomano/server\" \"npm run dev -w @melomano/web\"",
+    "dev:server": "npm run dev -w @melomano/server",
+    "dev:web": "npm run dev -w @melomano/web",
     "build": "npm run build --workspaces --if-present",
     "start": "npm run start -w @melomano/server",
     "scan": "npm run scan -w @melomano/server",
@@ -19,7 +21,8 @@
     "format": "biome check --write ."
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.5.14"
+    "@biomejs/biome": "^2.5.14",
+    "concurrently": "^10.0.5"
   },
   "allowScripts": {
     "better-sqlite3": false,

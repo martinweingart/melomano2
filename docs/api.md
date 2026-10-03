@@ -1,6 +1,8 @@
 # API de Melómano
 
-API REST en JSON bajo `/api`. No tiene autenticación: está pensada para usarse dentro de la LAN.
+API REST en JSON bajo `/api`. No tiene autenticación: está pensada para usarse dentro de la LAN. Las demás rutas (sin `/api`) son del cliente web, si está compilado.
+
+Los tipos de las respuestas están en [`apps/server/src/api-types.ts`](../apps/server/src/api-types.ts).
 
 ## Convenciones
 
@@ -125,7 +127,7 @@ Los artistas, álbumes y tracks de un género se obtienen con el filtro `genreId
 
 ### Búsqueda
 
-`GET /api/search?q=pink+floyd`: busca en artistas, álbumes, tracks y géneros a la vez.
+`GET /api/search?q=pink+floyd`: busca en artistas, álbumes, tracks, géneros y playlists a la vez.
 
 | Parámetro | Valores |
 |---|---|
@@ -134,12 +136,13 @@ Los artistas, álbumes y tracks de un género se obtienen con el filtro `genreId
 
 ```json
 { "artists": [ ArtistSummary ], "albums": [ AlbumSummary ],
-  "tracks": [ TrackSummary ], "genres": [ { "id": 2, "name": "Rock", "trackCount": 912 } ] }
+  "tracks": [ TrackSummary ], "genres": [ { "id": 2, "name": "Rock", "trackCount": 912 } ],
+  "playlists": [ PlaylistSummary ] }
 ```
 
 - Ignora mayúsculas y acentos, y cada palabra se busca como prefijo: `pink flo` encuentra "Pink Floyd".
-- Tienen que aparecer todas las palabras. Los álbumes también se buscan por artista, y los tracks por artista y álbum: `floyd money` encuentra el track "Money" de Pink Floyd.
-- Los resultados se ordenan por relevancia. Un texto sin letras ni números devuelve las cuatro listas vacías.
+- Tienen que aparecer todas las palabras, y cada categoría se busca solo por su nombre: `moon` encuentra el álbum "The Dark Side of the Moon", pero no sus canciones.
+- Los resultados se ordenan por relevancia. Un texto sin letras ni números devuelve las listas vacías.
 
 ### Streaming
 

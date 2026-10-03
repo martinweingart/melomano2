@@ -1,0 +1,17 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "types": ["vite/client"],
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "paths": {
+      // Response types of the server; type-only, never bundled.
+      "@melomano/api-types": ["../server/src/api-types.ts"]
+    }
+  },
+  "include": ["src", "vite.config.ts"]
+}

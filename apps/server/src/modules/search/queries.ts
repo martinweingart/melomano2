@@ -1,18 +1,7 @@
+import type { SearchResults } from "../../api-types.js";
 import type { Db } from "../../db/connection.js";
-import {
-  type AlbumSummary,
-  type ArtistSummary,
-  createLibraryQueries,
-  type GenreSummary,
-  type TrackSummary,
-} from "../library/queries.js";
-
-export interface SearchResults {
-  artists: ArtistSummary[];
-  albums: AlbumSummary[];
-  tracks: TrackSummary[];
-  genres: GenreSummary[];
-}
+import { createLibraryQueries } from "../library/queries.js";
+import { createPlaylistRepository } from "../playlists/repository.js";
 
 /**
  * Turns user input into an FTS5 query where every word is a prefix and all must match:
@@ -25,27 +14,35 @@ export function toMatchQuery(input: string): string | undefined {
   return words ? words.map((word) => `"${word}"*`).join(" ") : undefined;
 }
 
-// Ids of the best matches: bm25 rank (column weights favor the entity's own name), then
-// alphabetical order. bm25 is lower for better matches.
+// Ids of the best matches by bm25 rank (lower is better), then alphabetically. Every
+// category matches only on its own name: albums_fts and tracks_fts also index the artist
+// (and album), but the {title} column filter leaves them out, so searching an album's name
+// does not return all of its tracks.
 const SEARCHES = {
   artists: `
     SELECT a.id FROM artists_fts f JOIN artists a ON a.id = f.rowid
     WHERE artists_fts MATCH @match ORDER BY bm25(artists_fts), a.sort_key, a.id LIMIT @limit`,
   albums: `
     SELECT al.id FROM albums_fts f JOIN albums al ON al.id = f.rowid
-    WHERE albums_fts MATCH @match ORDER BY bm25(albums_fts, 10, 4), al.sort_key, al.id
+    WHERE albums_fts MATCH '{title} : (' || @match || ')'
+    ORDER BY bm25(albums_fts), al.sort_key, al.id
     LIMIT @limit`,
   tracks: `
     SELECT t.id FROM tracks_fts f JOIN tracks t ON t.id = f.rowid
-    WHERE tracks_fts MATCH @match ORDER BY bm25(tracks_fts, 10, 4, 2), t.sort_key, t.id
+    WHERE tracks_fts MATCH '{title} : (' || @match || ')'
+    ORDER BY bm25(tracks_fts), t.sort_key, t.id
     LIMIT @limit`,
   genres: `
     SELECT g.id FROM genres_fts f JOIN genres g ON g.id = f.rowid
     WHERE genres_fts MATCH @match ORDER BY bm25(genres_fts), g.name_key, g.id LIMIT @limit`,
+  playlists: `
+    SELECT p.id FROM playlists_fts f JOIN playlists p ON p.id = f.rowid
+    WHERE playlists_fts MATCH @match ORDER BY bm25(playlists_fts), p.name COLLATE NOCASE, p.id LIMIT @limit`,
 };
 
 export function createSearchQueries(db: Db) {
   const library = createLibraryQueries(db);
+  const playlists = createPlaylistRepository(db);
   const stmt = Object.fromEntries(
     Object.entries(SEARCHES).map(([type, sql]) => [type, db.prepare(sql).pluck()]),
   ) as Record<keyof SearchResults, ReturnType<Db["prepare"]>>;
@@ -53,13 +50,16 @@ export function createSearchQueries(db: Db) {
   /** Searches every category, returning at most `limit` results for each. */
   function search(input: string, limit: number): SearchResults {
     const match = toMatchQuery(input);
-    if (match === undefined) return { artists: [], albums: [], tracks: [], genres: [] };
+    if (match === undefined) {
+      return { artists: [], albums: [], tracks: [], genres: [], playlists: [] };
+    }
     const ids = (type: keyof SearchResults) => stmt[type].all({ match, limit }) as number[];
     return {
       artists: library.artistsByIds(ids("artists")),
       albums: library.albumsByIds(ids("albums")),
       tracks: library.tracksByIds(ids("tracks")),
       genres: library.genresByIds(ids("genres")),
+      playlists: playlists.summariesByIds(ids("playlists")),
     };
   }
 

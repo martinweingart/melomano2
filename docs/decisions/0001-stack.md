@@ -15,7 +15,7 @@
 | Acceso a datos | SQL escrito a mano, migraciones en TS con `PRAGMA user_version` | — | Drizzle, Kysely, Prisma (manejan mal FTS5) |
 | Metadata (M1) | music-metadata | MIT | ffprobe, TagLib, jsmediatags |
 | Lint/formato | Biome | MIT | ESLint + Prettier |
-| Web (M6) | Vite + React + TypeScript | MIT | Svelte |
+| Web (M6) | Vite + React + TypeScript (ver 0008) | MIT | Svelte |
 | Android (M8) | Kotlin, Compose, Media3, Room | Apache-2.0 | — |
 
 ## Alcance del producto

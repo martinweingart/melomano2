@@ -8,17 +8,32 @@ import { registerScanRoutes } from "../modules/scanner/routes.js";
 import { registerSearchRoutes } from "../modules/search/routes.js";
 import { registerStreamRoutes } from "../modules/stream/routes.js";
 import { VERSION } from "../version.js";
+import { registerWebApp } from "./web.js";
 
 export interface AppDeps {
   config: Config;
   db: Db;
   logger?: FastifyServerOptions["logger"];
+  /** Built web client to serve; omitted, only the API is served. */
+  webDir?: string;
 }
 
-export function createApp({ config, db, logger = false }: AppDeps) {
+export function createApp({ config, db, logger = false, webDir }: AppDeps) {
   const app = Fastify({ logger });
+  const servesWeb = webDir !== undefined && registerWebApp(app, webDir);
 
   app.setNotFoundHandler((request, reply) => {
+    // The web client routes in the browser (/albums/3…): those pages get index.html.
+    // Missing files (a path with an extension) and API routes still get a 404.
+    const path = request.url.split("?")[0] ?? "";
+    if (
+      servesWeb &&
+      request.method === "GET" &&
+      !path.startsWith("/api/") &&
+      !/\.\w+$/.test(path)
+    ) {
+      return reply.header("Cache-Control", "no-cache").sendFile("index.html");
+    }
     reply.code(404).send({
       error: { code: "not_found", message: `Route ${request.method} ${request.url} not found` },
     });
@@ -49,5 +64,6 @@ export function createApp({ config, db, logger = false }: AppDeps) {
   registerPlaylistRoutes(app, db);
   registerScanRoutes(app, db, config);
 
+  if (servesWeb) app.log.info(`Serving the web client from ${webDir}`);
   return app;
 }

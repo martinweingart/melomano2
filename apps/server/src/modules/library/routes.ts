@@ -1,16 +1,9 @@
 import type { FastifyInstance } from "fastify";
+import type { AlbumSort, ArtistSort, TrackSort } from "../../api-types.js";
 import type { Db } from "../../db/connection.js";
 import { notFound } from "../../http/errors.js";
 import { type IdParams, idParams, type ListQuery, listQuery } from "../../http/schemas.js";
-import {
-  ALBUM_SORTS,
-  type AlbumSort,
-  ARTIST_SORTS,
-  type ArtistSort,
-  createLibraryQueries,
-  TRACK_SORTS,
-  type TrackSort,
-} from "./queries.js";
+import { ALBUM_SORTS, ARTIST_SORTS, createLibraryQueries, TRACK_SORTS } from "./queries.js";
 
 export function registerLibraryRoutes(app: FastifyInstance, db: Db) {
   const library = createLibraryQueries(db);

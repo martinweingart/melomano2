@@ -1,4 +1,5 @@
 import { sep } from "node:path";
+import type { ScanStats, ScanStatus } from "../../api-types.js";
 import type { Db } from "../../db/connection.js";
 import { createArtworkStore } from "../artwork/store.js";
 import { createLibraryWriter, type KnownTrack } from "../library/repository.js";
@@ -8,16 +9,6 @@ import { type AudioFile, walkAudioFiles } from "./walk.js";
 
 const PARSE_CONCURRENCY = 4;
 const WRITE_BATCH_SIZE = 500;
-
-export interface ScanStats {
-  files: number;
-  added: number;
-  updated: number;
-  unchanged: number;
-  removed: number;
-  errors: number;
-  durationMs: number;
-}
 
 export interface ScanLogger {
   info(message: string): void;
@@ -235,17 +226,6 @@ export function startScan(
     release();
     throw error;
   }
-}
-
-export interface ScanStatus {
-  running: boolean;
-  lastScan: {
-    id: number;
-    status: "running" | "completed" | "failed";
-    startedAt: number;
-    finishedAt: number | null;
-    stats: ScanStats | null;
-  } | null;
 }
 
 export function getScanStatus(db: Db, dataDir: string): ScanStatus {

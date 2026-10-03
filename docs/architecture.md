@@ -21,6 +21,7 @@ apps/server/src/
 ├── cli.ts               # comandos: scan
 ├── config.ts            # variables de entorno, validadas al iniciar
 ├── version.ts
+├── api-types.ts         # formas de las respuestas de la API; sin imports (la web lo importa)
 ├── db/
 │   ├── connection.ts    # SQLite con WAL y foreign keys
 │   ├── migrate.ts       # runner basado en PRAGMA user_version
@@ -28,7 +29,8 @@ apps/server/src/
 ├── http/
 │   ├── app.ts           # instancia Fastify, formato de errores, registro de módulos
 │   ├── errors.ts        # HttpError, notFound
-│   └── schemas.ts       # JSON Schemas comunes (id, paginación)
+│   ├── schemas.ts       # JSON Schemas comunes (id, paginación)
+│   └── web.ts           # sirve el build de la web (apps/web/dist)
 └── modules/
     ├── library/         # normalize.ts (claves), repository.ts (escrituras), queries.ts (lecturas), routes.ts
     ├── scanner/         # walk.ts, metadata.ts, scanner.ts (orquestación), lock.ts, routes.ts
@@ -46,7 +48,7 @@ Reglas:
 
 ## Esquema de datos
 
-Implementado en las migraciones `001_library` a `005_playlists`:
+Implementado en las migraciones `001_library` a `006_playlist_search`:
 
 - `artists(id, name, name_key, sort_name, musicbrainz_id)`
 - `albums(id, title, title_key, artist_id → album artist, musicbrainz_id)`
@@ -58,7 +60,7 @@ Implementado en las migraciones `001_library` a `005_playlists`:
 
 Artistas, álbumes y tracks tienen además `sort_key`: el nombre (o el sort name del tag) en minúsculas y sin acentos, para ordenar alfabéticamente, ya que SQLite compara bytes. Lo completa el scanner.
 
-Los índices de búsqueda `artists_fts`, `albums_fts`, `tracks_fts` y `genres_fts` son tablas FTS5 que mantienen los triggers (ver Búsqueda).
+Los índices de búsqueda `artists_fts`, `albums_fts`, `tracks_fts`, `genres_fts` y `playlists_fts` son tablas FTS5 que mantienen los triggers (ver Búsqueda).
 
 Las fechas son epoch en milisegundos. El año y la portada de un álbum no se guardan: se derivan de sus tracks. La unicidad de artistas y álbumes usa índices parciales: el MBID es único si existe y, entre las filas sin MBID, la clave normalizada es única.
 
@@ -92,7 +94,7 @@ Ver [api.md](api.md). Notas de implementación:
 
 Ver [decisions/0005-busqueda.md](decisions/0005-busqueda.md).
 
-- Una tabla FTS5 contentless (`unicode61 remove_diacritics 2`) por categoría: artistas, álbumes (título y artista), tracks (título, artista y álbum) y géneros.
+- Una tabla FTS5 contentless (`unicode61 remove_diacritics 2`) por categoría: artistas, álbumes, tracks, géneros y playlists. Cada categoría se busca solo por su propio nombre.
 - Se mantienen con triggers sobre las tablas de la biblioteca, en la misma transacción que cada escritura.
 - Cada palabra se busca como prefijo y tienen que aparecer todas. El ranking usa `bm25`, con un límite de resultados por categoría.
 - Con 50.000 tracks sintéticos, una búsqueda tarda menos de 35 ms.
@@ -113,6 +115,26 @@ Ver [decisions/0007-playlists.md](decisions/0007-playlists.md). Cada cambio (agr
 ## Streaming
 
 `GET /api/stream/:id` sirve el archivo original con soporte de HTTP Range (necesario para seek), implementado sin dependencias. No hay transcodificación en el MVP.
+
+## Web
+
+Ver [decisions/0008-cliente-web.md](decisions/0008-cliente-web.md).
+
+```text
+apps/web/src/
+├── main.tsx             # rutas, QueryClient y PlayerProvider
+├── index.css            # Tailwind y colores del tema (claro/oscuro según el sistema)
+├── api/                 # client.ts (fetch, errores, URLs) y queries.ts (hooks de TanStack Query)
+├── player/              # PlayerContext.tsx (cola + <audio>) y PlayerBar.tsx
+├── components/          # Layout, TrackList, AlbumGrid, ArtistList, Cover, íconos…
+├── pages/               # una por ruta: álbumes, artistas, canciones, géneros, búsqueda, cola
+└── lib/                 # formato, parámetros de la URL, debounce
+```
+
+- En producción, el server sirve el build en el mismo puerto que la API, con fallback a `index.html` para las rutas del cliente. En desarrollo la sirve Vite, que redirige `/api` al server.
+- Los tipos de las respuestas vienen de `apps/server/src/api-types.ts` (solo `import type`).
+- **Reproductor:** un único `<audio>` que sigue el estado de un reducer (cola, índice actual, reproduciendo o no). La cola tiene claves propias, así un track puede repetirse, y es independiente de las playlists.
+- El orden de los listados, la pestaña de un género y la búsqueda van en la URL.
 
 ## Testing
 

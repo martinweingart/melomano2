@@ -1,28 +1,6 @@
+import type { PlaylistDetail, PlaylistSummary, TrackSummary } from "../../api-types.js";
 import type { Db } from "../../db/connection.js";
-import { createLibraryQueries, type TrackSummary, trackCover } from "../library/queries.js";
-
-export interface PlaylistSummary {
-  id: number;
-  name: string;
-  description: string | null;
-  trackCount: number;
-  durationMs: number;
-  /** Cover of the first track that has one. */
-  coverId: string | null;
-  createdAt: number;
-  updatedAt: number;
-}
-
-export interface PlaylistItem {
-  /** Id of the entry, not of the track: the same track can appear more than once. */
-  id: number;
-  addedAt: number;
-  track: TrackSummary;
-}
-
-export interface PlaylistDetail extends PlaylistSummary {
-  items: PlaylistItem[];
-}
+import { createLibraryQueries, trackCover } from "../library/queries.js";
 
 export interface PlaylistInput {
   name: string;
@@ -108,6 +86,11 @@ export function createPlaylistRepository(db: Db) {
 
   return {
     get,
+
+    /** Summaries of the given playlists, in the same order (missing ids are skipped). */
+    summariesByIds(ids: readonly number[]): PlaylistSummary[] {
+      return ids.flatMap((id) => stmt.summary.get(id) ?? []);
+    },
 
     /** All playlists, alphabetically. */
     list(): PlaylistSummary[] {

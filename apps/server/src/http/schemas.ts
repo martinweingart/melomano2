@@ -1,4 +1,4 @@
-import type { Paging } from "../modules/library/queries.js";
+import type { Paging } from "../api-types.js";
 
 export const idParams = {
   type: "object",

@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+/* Colors follow the system theme; utilities use them as bg-surface, text-muted, etc. */
+:root {
+  --bg: #ffffff;
+  --surface: #f4f4f6;
+  --surface-2: #e8e8ee;
+  --text: #18181b;
+  --muted: #6b6b76;
+  --line: #e2e2e8;
+  --accent: #6d4aff;
+  --accent-text: #ffffff;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121214;
+    --surface: #1b1b1f;
+    --surface-2: #27272d;
+    --text: #ededf0;
+    --muted: #9a9aa6;
+    --line: #2c2c33;
+    --accent: #8b6dff;
+    --accent-text: #ffffff;
+    color-scheme: dark;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-text: var(--accent-text);
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+}
