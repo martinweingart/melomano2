@@ -139,6 +139,26 @@ apps/web/src/
 - **Cambios:** las mutaciones guardan en la cache la respuesta del server e invalidan los listados afectados. Mover o quitar entradas de una playlist se aplica antes de que responda el server, y se revierte si falla.
 - El orden de los listados, la pestaña de un género y la búsqueda van en la URL.
 
+## Android
+
+Ver [decisions/0010-android.md](decisions/0010-android.md). Es un proyecto Gradle propio, fuera de los npm workspaces.
+
+```text
+apps/android/app/src/main/kotlin/ar/melomano/
+├── MelomanoApp.kt       # Application: configuración y cliente de la API
+├── MainActivity.kt      # Compose; conecta el reproductor mientras está visible
+├── data/                # Models.kt (respuestas), MelomanoApi.kt (Retrofit), Server.kt (dirección, URLs, errores)
+├── player/              # PlaybackService.kt (MediaSessionService + ExoPlayer), PlayerConnection.kt (MediaController),
+│                        # TrackItems.kt (track ↔ MediaItem), QueueStore.kt (cola guardada)
+└── ui/                  # App.kt (pestañas, NavHost), Navigation.kt (rutas, acciones compartidas), State.kt (Paged, ViewModels)
+    ├── components/      # filas, portadas, estados, bottom sheets y diálogos
+    └── library/ detail/ search/ playlists/ player/ settings/   # pantallas
+```
+
+- **Reproducción:** `PlaybackService` es dueño del ExoPlayer y de la `MediaSession`, así Media3 resuelve la notificación, la pantalla de bloqueo, los auriculares y el Bluetooth. La cola es la playlist del player, y cada entrada lleva su track como JSON en los extras.
+- **Cola guardada:** dos archivos en `filesDir` (los tracks y la posición). Al iniciar, la cola vuelve en pausa.
+- **Datos:** todo se lee de la API en línea. Room y la sincronización llegan en M9.
+
 ## Testing
 
 El proyecto no tiene tests automáticos. Cada milestone se verifica a mano y el procedimiento se documenta en el README.
@@ -149,5 +169,5 @@ El proyecto no tiene tests automáticos. Cada milestone se verifica a mano y el 
 |---|---|
 | Transcodificación, miniaturas, modo watch, detección de archivos movidos o renombrados | cuando haga falta |
 | Múltiples artistas por track ("feat.") | cuando haga falta |
-| Protocolo de sincronización incremental con Android | M8/M9 |
+| Protocolo de sincronización incremental con Android | M9 |
 | OpenAPI y generación del cliente Kotlin, Docker, CI | cuando haga falta |

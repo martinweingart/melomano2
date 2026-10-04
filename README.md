@@ -2,7 +2,7 @@
 
 Servidor self-hosted para gestionar y reproducir una biblioteca de música local, con cliente web y app Android (con reproducción offline).
 
-> Estado: **Milestone 7**. Cliente web para navegar, buscar y reproducir la biblioteca, con cola de reproducción persistente, modos de repetición, playlists, actualización de la biblioteca y controles multimedia del sistema. Todavía no hay Android.
+> Estado: **Milestone 8**. Cliente web y app Android para navegar, buscar y reproducir la biblioteca, con cola persistente, modos de repetición y playlists. La app Android reproduce en segundo plano, pero todavía necesita conexión con el server (las descargas llegan en M9).
 
 ## Requisitos
 
@@ -84,6 +84,24 @@ node apps/server/dist/cli.js scan   # desde apps/server si se usa un DATA_DIR re
 
 En producción, el server sirve la web en el mismo puerto que la API. Si la web no está compilada, solo sirve la API.
 
+## App Android
+
+Requiere Android 8 o superior en el teléfono y, para compilarla, JDK 17 y el Android SDK (alcanza con el que instala Android Studio).
+
+**Con Android Studio:** abrir la carpeta `apps/android`, esperar a que sincronice Gradle y correr la configuración `app` con el teléfono conectado.
+
+**Desde la terminal:**
+
+```sh
+cd apps/android
+./gradlew assembleDebug    # genera app/build/outputs/apk/debug/app-debug.apk
+./gradlew installDebug     # instala en el teléfono conectado por USB (adb)
+```
+
+Si no se usa Android Studio, Gradle busca el SDK en `ANDROID_HOME` o en `apps/android/local.properties` (`sdk.dir=/ruta/al/Android/Sdk`).
+
+Al abrir la app por primera vez, hay que ingresar la dirección del server en la red, con el puerto: por ejemplo `192.168.0.10:4747`. El server tiene que escuchar en todas las interfaces (`MELOMANO_HOST=0.0.0.0`, el valor por defecto) y el teléfono tiene que estar en la misma red. La dirección se puede cambiar desde el ícono de ajustes.
+
 ## Configuración
 
 Se configura con variables de entorno. Opcionalmente se pueden poner en un archivo `.env` en la raíz del repo (copiar `.env.example`).
@@ -101,10 +119,9 @@ Se configura con variables de entorno. Opcionalmente se pueden poner en un archi
 ```text
 apps/server/     API, scanner y base de datos (Node.js + TypeScript + SQLite)
 apps/web/        cliente web (Vite + React + TanStack Query + Tailwind)
+apps/android/    app Android (Kotlin + Compose + Media3), proyecto Gradle aparte
 docs/            arquitectura y registro de decisiones
 ```
-
-`apps/android` se crea en su milestone.
 
 ## Roadmap
 
@@ -116,7 +133,7 @@ docs/            arquitectura y registro de decisiones
 - [x] M5: playlists
 - [x] M6: cliente web (navegación, búsqueda, reproductor y cola)
 - [x] M7: cliente web (playlists, scan, cola persistente, modos de repetición, Media Session)
-- [ ] M8: Android (navegación y streaming)
+- [x] M8: Android (navegación, búsqueda, reproducción en segundo plano, cola persistente, playlists)
 - [ ] M9: Android offline
 
 Ver [docs/architecture.md](docs/architecture.md).
