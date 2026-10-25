@@ -3,16 +3,25 @@ package ar.melomano.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.navigation.NavHostController
 import ar.melomano.data.TrackSummary
+import ar.melomano.data.errorMessage
+import ar.melomano.offline.Downloads
+import ar.melomano.offline.Kind
+import ar.melomano.offline.TrackDownload
 import ar.melomano.player.PlayerConnection
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 @Serializable data object LibraryRoute
 @Serializable data object SearchRoute
 @Serializable data object PlaylistsRoute
+@Serializable data object DownloadsRoute
+@Serializable data class DownloadedRoute(val kind: Kind, val id: Long)
 @Serializable data class AlbumRoute(val id: Long)
 @Serializable data class ArtistRoute(val id: Long)
 @Serializable data class GenreRoute(val id: Long)
@@ -26,6 +35,7 @@ class Navigator(private val nav: NavHostController) {
     fun artist(id: Long) = nav.navigate(ArtistRoute(id))
     fun genre(id: Long) = nav.navigate(GenreRoute(id))
     fun playlist(id: Long) = nav.navigate(PlaylistRoute(id))
+    fun downloaded(kind: Kind, id: Long) = nav.navigate(DownloadedRoute(kind, id))
     fun nowPlaying() = nav.navigate(NowPlayingRoute) { launchSingleTop = true }
     fun queue() = nav.navigate(QueueRoute) { launchSingleTop = true }
     fun settings() = nav.navigate(SettingsRoute) { launchSingleTop = true }
@@ -59,6 +69,7 @@ data class NewPlaylistRequest(val target: AddTarget?)
 class UiActions(
     val nav: Navigator,
     val player: PlayerConnection,
+    val downloads: Downloads,
     val overlays: Overlays,
     val notify: (String) -> Unit,
     /** Outlives the screens and sheets, for requests that end after they close. */
@@ -79,10 +90,42 @@ class UiActions(
                     notify("Agregada a la cola")
                 },
                 MenuAction("Agregar a playlist…") { overlays.addTo = AddTarget.Tracks(listOf(track.id)) },
+                downloadAction(Kind.TRACK, track.id) { download(track) },
                 MenuAction("Ir al álbum") { nav.album(track.album.id) },
                 MenuAction("Ir al artista") { nav.artist(track.artist.id) },
             ),
         )
+    }
+
+    fun isDownloaded(kind: Kind, id: Long) = downloads.collections.value.any { it.kind == kind && it.id == id }
+
+    /** "Descargar", or "Quitar descarga" if it is already downloaded. */
+    fun downloadAction(kind: Kind, id: Long, download: suspend Downloads.() -> Unit) =
+        if (isDownloaded(kind, id)) {
+            MenuAction("Quitar descarga") { removeDownload(kind, id) }
+        } else {
+            MenuAction("Descargar") {
+                notify("Descargando…")
+                inBackground { downloads.download() }
+            }
+        }
+
+    fun removeDownload(kind: Kind, id: Long) {
+        inBackground { downloads.remove(kind, id) }
+        notify("Descarga quitada")
+    }
+
+    /** Runs beyond the screen that started it; a failure shows up as a message. */
+    fun inBackground(action: suspend () -> Unit) {
+        scope.launch {
+            try {
+                action()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                notify(errorMessage(e))
+            }
+        }
     }
 
     fun playNext(tracks: List<TrackSummary>) {
@@ -97,6 +140,9 @@ class UiActions(
 }
 
 val LocalActions = staticCompositionLocalOf<UiActions> { error("No UiActions") }
+
+/** The download of each track that has one (see Downloads.tracks). */
+val LocalTrackDownloads = compositionLocalOf<Map<Long, TrackDownload>> { emptyMap() }
 
 /** The server's address, for the artwork URLs. */
 val LocalServer = staticCompositionLocalOf<String> { error("No server") }

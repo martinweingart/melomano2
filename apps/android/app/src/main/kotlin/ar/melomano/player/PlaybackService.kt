@@ -13,6 +13,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSession.MediaItemsWithStartPosition
 import androidx.media3.session.MediaSessionService
@@ -31,7 +32,8 @@ class PlaybackService : MediaSessionService() {
     private lateinit var store: QueueStore
     private val handler = Handler(Looper.getMainLooper())
 
-    private val server get() = (application as MelomanoApp).settings.url.value
+    private val app get() = application as MelomanoApp
+    private val server get() = app.settings.url.value
 
     private val savePeriodically = object : Runnable {
         override fun run() {
@@ -52,6 +54,8 @@ class PlaybackService : MediaSessionService() {
                 /* handleAudioFocus = */ true,
             )
             .setHandleAudioBecomingNoisy(true)
+            // Downloaded tracks play from the phone, the rest from the server.
+            .setMediaSourceFactory(DefaultMediaSourceFactory(app.downloads.dataSourceFactory()))
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
         player.addListener(listener)
@@ -93,7 +97,7 @@ class PlaybackService : MediaSessionService() {
         val server = server ?: return
         val saved = store.load() ?: return
         player.setMediaItems(
-            saved.tracks.map { TrackItems.create(it, server) },
+            saved.tracks.map { TrackItems.create(it, server, app.downloads) },
             saved.position.index,
             saved.position.positionMs,
         )
@@ -177,7 +181,7 @@ class PlaybackService : MediaSessionService() {
             session?.player?.repeatMode = saved.position.repeatMode
             return Futures.immediateFuture(
                 MediaItemsWithStartPosition(
-                    saved.tracks.map { TrackItems.create(it, server) },
+                    saved.tracks.map { TrackItems.create(it, server, app.downloads) },
                     saved.position.index,
                     saved.position.positionMs,
                 ),

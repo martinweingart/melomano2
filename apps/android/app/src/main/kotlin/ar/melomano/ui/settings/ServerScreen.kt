@@ -5,10 +5,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,15 +32,30 @@ import kotlinx.coroutines.launch
 
 /**
  * The server's address, checked with /api/health before saving it. `onSaved` gets whether
- * it changed. Without `onBack` it is the first screen of the app.
+ * it changed (then the queue is emptied, since its entries have the old address). Without
+ * `onBack` it is the first screen of the app.
+ *
+ * The downloads belong to a library: they stay if the same server has a new address, and
+ * are deleted (after asking) for a server with another library.
  */
 @Composable
 fun ServerScreen(onBack: (() -> Unit)?, onSaved: (changed: Boolean) -> Unit) {
-    val settings = LocalContext.current.app.settings
+    val app = LocalContext.current.app
+    val settings = app.settings
     val scope = rememberCoroutineScope()
     var input by remember { mutableStateOf(settings.url.value ?: "") }
     var checking by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    // A server with another library, waiting for the user to accept deleting the downloads.
+    var otherLibrary by remember { mutableStateOf<Pair<String, String?>?>(null) }
+
+    suspend fun save(url: String, libraryId: String?) {
+        val changed = url != settings.url.value || libraryId != settings.libraryId
+        settings.setUrl(url, libraryId)
+        // Unfinished downloads go on from the new address.
+        app.downloads.reconcile()
+        onSaved(changed)
+    }
 
     fun connect() {
         val url = normalizeServerUrl(input)
@@ -50,10 +67,15 @@ fun ServerScreen(onBack: (() -> Unit)?, onSaved: (changed: Boolean) -> Unit) {
         error = null
         scope.launch {
             try {
-                createApi(url).health()
-                val changed = url != settings.url.value
-                settings.setUrl(url)
-                onSaved(changed)
+                val libraryId = createApi(url).health().libraryId
+                val known = settings.libraryId
+                // Unknown, the same address is taken as the same server.
+                val sameLibrary = if (known == null) url == settings.url.value else known == libraryId
+                if (!sameLibrary && app.downloads.hasAny()) {
+                    otherLibrary = url to libraryId
+                } else {
+                    save(url, libraryId)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -95,5 +117,23 @@ fun ServerScreen(onBack: (() -> Unit)?, onSaved: (changed: Boolean) -> Unit) {
                 Text(if (checking) "Conectando…" else "Conectar")
             }
         }
+    }
+
+    otherLibrary?.let { (url, libraryId) ->
+        AlertDialog(
+            onDismissRequest = { otherLibrary = null },
+            title = { Text("Otra biblioteca") },
+            text = { Text("Este server tiene otra biblioteca. Las descargas son de la anterior y se van a borrar.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    otherLibrary = null
+                    scope.launch {
+                        app.downloads.removeAll()
+                        save(url, libraryId)
+                    }
+                }) { Text("Borrar y conectar") }
+            },
+            dismissButton = { TextButton(onClick = { otherLibrary = null }) { Text("Cancelar") } },
+        )
     }
 }

@@ -26,3 +26,9 @@ fun plural(n: Int, one: String, many: String) = "${numbers.format(n)} ${if (n ==
 fun songs(n: Int) = plural(n, "canción", "canciones")
 
 fun albums(n: Int) = plural(n, "álbum", "álbumes")
+
+/** 350 MB, or 1,2 GB. */
+fun formatSize(bytes: Long): String {
+    val mb = bytes / 1_000_000.0
+    return if (mb >= 1000) "%.1f GB".format(Locale.forLanguageTag("es"), mb / 1000) else "${mb.toLong()} MB"
+}

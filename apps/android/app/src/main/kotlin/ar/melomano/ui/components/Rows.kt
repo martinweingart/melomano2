@@ -11,12 +11,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +39,8 @@ import ar.melomano.data.TrackSummary
 import ar.melomano.data.artworkUrl
 import ar.melomano.ui.LocalActions
 import ar.melomano.ui.LocalServer
+import ar.melomano.ui.LocalTrackDownloads
+import ar.melomano.offline.TrackDownload
 import ar.melomano.ui.albums
 import ar.melomano.ui.formatDuration
 import ar.melomano.ui.formatLength
@@ -58,8 +62,11 @@ fun Cover(coverId: String?, size: Dp, modifier: Modifier = Modifier, corner: Dp 
         if (coverId == null) {
             Icon(placeholder, null, Modifier.size(size / 2), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
+            val server = LocalServer.current
+            val downloads = LocalActions.current.downloads
             AsyncImage(
-                model = artworkUrl(LocalServer.current, coverId),
+                // The downloaded one shows without the server.
+                model = remember(coverId) { downloads.coverFile(coverId) ?: artworkUrl(server, coverId) },
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.size(size),
@@ -106,11 +113,28 @@ fun TrackRow(
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                DownloadIcon(LocalTrackDownloads.current[track.id])
                 Text(formatDuration(track.durationMs), style = MaterialTheme.typography.bodySmall)
                 AppIcon(R.drawable.ic_more, "Más acciones para ${track.title}", onMore)
             }
         },
     )
+}
+
+/** Downloaded, downloading or failed; nothing if the track has no download. */
+@Composable
+fun DownloadIcon(download: TrackDownload?) {
+    val modifier = Modifier
+        .padding(end = 8.dp)
+        .size(16.dp)
+    when (download?.state) {
+        null -> {}
+        TrackDownload.State.DONE ->
+            Icon(painterResource(R.drawable.ic_download_done), "Descargada", modifier, MaterialTheme.colorScheme.primary)
+        TrackDownload.State.PENDING -> CircularProgressIndicator(modifier.padding(2.dp), strokeWidth = 1.5.dp)
+        TrackDownload.State.FAILED ->
+            Icon(painterResource(R.drawable.ic_error), "No se pudo descargar", modifier, MaterialTheme.colorScheme.error)
+    }
 }
 
 @Composable

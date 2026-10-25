@@ -12,6 +12,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import ar.melomano.data.TrackSummary
+import ar.melomano.offline.Downloads
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -23,7 +24,7 @@ data class QueueEntry(val key: String, val track: TrackSummary)
  * The UI side of the player: a MediaController connected to PlaybackService, with its state
  * as Compose state. It connects while the activity is visible (connect/disconnect).
  */
-class PlayerConnection(context: Context, private val server: () -> String?) {
+class PlayerConnection(context: Context, private val server: () -> String?, private val downloads: Downloads) {
     private val context = context.applicationContext
     private var future: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
@@ -145,7 +146,7 @@ class PlayerConnection(context: Context, private val server: () -> String?) {
     }
 
     private fun items(tracks: List<TrackSummary>) =
-        server()?.let { server -> tracks.map { TrackItems.create(it, server) } }.orEmpty()
+        server()?.let { server -> tracks.map { TrackItems.create(it, server, downloads) } }.orEmpty()
 
     private inline fun withController(action: (MediaController) -> Unit) {
         controller?.let(action)

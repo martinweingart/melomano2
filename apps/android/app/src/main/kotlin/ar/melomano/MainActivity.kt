@@ -14,8 +14,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        val settings = (application as MelomanoApp).settings
-        player = PlayerConnection(this) { settings.url.value }
+        val app = application as MelomanoApp
+        player = PlayerConnection(this, { app.settings.url.value }, app.downloads)
         setContent {
             MelomanoTheme { App(player) }
         }

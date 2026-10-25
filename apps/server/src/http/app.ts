@@ -52,9 +52,12 @@ export function createApp({ config, db, logger = false, webDir }: AppDeps) {
     });
   });
 
+  const libraryId = (
+    db.prepare("SELECT value FROM meta WHERE key = 'library_id'").get() as { value: string }
+  ).value;
   app.get("/api/health", async () => {
     db.prepare("SELECT 1").get();
-    return { status: "ok", version: VERSION };
+    return { status: "ok", version: VERSION, libraryId };
   });
 
   registerLibraryRoutes(app, db);

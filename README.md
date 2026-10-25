@@ -2,7 +2,7 @@
 
 Servidor self-hosted para gestionar y reproducir una biblioteca de música local, con cliente web y app Android (con reproducción offline).
 
-> Estado: **Milestone 8**. Cliente web y app Android para navegar, buscar y reproducir la biblioteca, con cola persistente, modos de repetición y playlists. La app Android reproduce en segundo plano, pero todavía necesita conexión con el server (las descargas llegan en M9).
+> Estado: **Milestone 9**. Cliente web y app Android para navegar, buscar y reproducir la biblioteca, con cola persistente, modos de repetición y playlists. La app Android reproduce en segundo plano y descarga canciones, álbumes y playlists para escucharlos sin conexión con el server.
 
 ## Requisitos
 
@@ -24,7 +24,7 @@ Verificar que el server responde:
 
 ```sh
 curl http://localhost:4747/api/health
-# {"status":"ok","version":"0.1.0"}
+# {"status":"ok","version":"0.1.0","libraryId":"…"}
 ```
 
 ## Escanear la biblioteca
@@ -102,6 +102,8 @@ Si no se usa Android Studio, Gradle busca el SDK en `ANDROID_HOME` o en `apps/an
 
 Al abrir la app por primera vez, hay que ingresar la dirección del server en la red, con el puerto: por ejemplo `192.168.0.10:4747`. El server tiene que escuchar en todas las interfaces (`MELOMANO_HOST=0.0.0.0`, el valor por defecto) y el teléfono tiene que estar en la misma red. La dirección se puede cambiar desde el ícono de ajustes.
 
+**Descargas:** desde el menú ⋯ de una canción, un álbum o una playlist. Lo descargado aparece en la pestaña Descargas y se puede escuchar sin el server. Si la app abre sin server, arranca en esa pestaña. Las descargas son de la biblioteca del server: se mantienen si cambia su dirección, pero al conectarse a otro server se borran (la app lo pregunta antes).
+
 ## Configuración
 
 Se configura con variables de entorno. Opcionalmente se pueden poner en un archivo `.env` en la raíz del repo (copiar `.env.example`).
@@ -134,7 +136,7 @@ docs/            arquitectura y registro de decisiones
 - [x] M6: cliente web (navegación, búsqueda, reproductor y cola)
 - [x] M7: cliente web (playlists, scan, cola persistente, modos de repetición, Media Session)
 - [x] M8: Android (navegación, búsqueda, reproducción en segundo plano, cola persistente, playlists)
-- [ ] M9: Android offline
+- [x] M9: Android offline (descargas de canciones, álbumes y playlists)
 
 Ver [docs/architecture.md](docs/architecture.md).
 

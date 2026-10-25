@@ -6,9 +6,12 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.painterResource
 import ar.melomano.R
 import ar.melomano.data.PlaylistDetail
+import ar.melomano.offline.Kind
 import ar.melomano.ui.ActionSheet
 import ar.melomano.ui.LoadVm
 import ar.melomano.ui.Loadable
@@ -23,6 +26,7 @@ import ar.melomano.ui.components.PlaylistRow
 import ar.melomano.ui.components.Screen
 import ar.melomano.ui.components.TrackRow
 import ar.melomano.ui.detail.DetailHeader
+import ar.melomano.ui.downloads.DownloadProgress
 import ar.melomano.ui.detail.PlayButtons
 import ar.melomano.ui.formatLength
 import ar.melomano.ui.screenViewModel
@@ -59,8 +63,11 @@ fun PlaylistsScreen() {
 @Composable
 fun PlaylistScreen(id: Long) {
     val actions = LocalActions.current
-    val vm = screenViewModel { api -> LoadVm { api().playlist(id) } }
+    // A downloaded playlist is brought up to date with what the server returns.
+    val vm = screenViewModel { api -> LoadVm { api().playlist(id).also { actions.downloads.update(it) } } }
     LaunchedEffect(Unit) { vm.reload() }
+    val collections by actions.downloads.collections.collectAsState()
+    val downloaded = collections.any { it.kind == Kind.PLAYLIST && it.id == id }
     val name = (vm.state as? Loadable.Ready)?.data?.name.orEmpty()
     Screen(title = name, onBack = actions.nav::back) { padding ->
         LoadableContent(vm.state, vm::reload) { playlist ->
@@ -79,6 +86,7 @@ fun PlaylistScreen(id: Long) {
                         enabled = tracks.isNotEmpty(),
                         onMore = { actions.playlistMenu(playlist) },
                     )
+                    if (downloaded) DownloadProgress(tracks.map { it.id })
                     if (tracks.isEmpty()) Message("La playlist está vacía")
                 }
                 items(playlist.items, key = { it.id }) { item ->
@@ -97,6 +105,7 @@ private fun UiActions.playlistMenu(playlist: PlaylistDetail) {
         actions = listOf(
             MenuAction("A continuación") { playNext(tracks) },
             MenuAction("Agregar a la cola") { enqueue(tracks) },
+            downloadAction(Kind.PLAYLIST, playlist.id) { download(playlist) },
         ),
     )
 }

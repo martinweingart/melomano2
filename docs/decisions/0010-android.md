@@ -47,6 +47,6 @@ No hay inyección de dependencias: `MelomanoApp` tiene la configuración y crea 
 
 ## Más adelante
 
-- M9: Room, sincronización incremental con el server y descargas para escuchar offline.
+- M9: descargas para escuchar offline (ver 0011).
 - Reordenar la cola arrastrando, como en la web.
 - Descubrir el server en la red (mDNS) en lugar de escribir la dirección.

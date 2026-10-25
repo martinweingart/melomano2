@@ -63,8 +63,10 @@ El orden alfabético ignora mayúsculas y acentos ("Ángel" va junto a "Angel").
 ### `GET /api/health`
 
 ```json
-{ "status": "ok", "version": "0.1.0" }
+{ "status": "ok", "version": "0.1.0", "libraryId": "3f2a9c0e5b7d4e1f8a6b2c4d9e0f1a2b" }
 ```
+
+`libraryId` identifica la base de datos de la biblioteca: se genera al crearla y no cambia. Los ids de artistas, álbumes y tracks solo valen dentro de una misma biblioteca, así que Android lo usa para saber si sus descargas son de ese server (aunque haya cambiado la dirección).
 
 ### Artistas
 

@@ -4,10 +4,13 @@ import android.app.Application
 import ar.melomano.data.MelomanoApi
 import ar.melomano.data.ServerSettings
 import ar.melomano.data.createApi
+import ar.melomano.offline.Downloads
 
 /** Holds what the activity and the playback service share. No DI framework. */
 class MelomanoApp : Application() {
     lateinit var settings: ServerSettings
+        private set
+    lateinit var downloads: Downloads
         private set
 
     private var api: Pair<String, MelomanoApi>? = null
@@ -15,6 +18,7 @@ class MelomanoApp : Application() {
     override fun onCreate() {
         super.onCreate()
         settings = ServerSettings(this)
+        downloads = Downloads(this, settings)
     }
 
     /** The API of the configured server, created again if the address changed. */

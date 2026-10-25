@@ -2,7 +2,10 @@ package ar.melomano.ui.detail
 
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import ar.melomano.data.AlbumDetail
+import ar.melomano.offline.Kind
 import ar.melomano.ui.ActionSheet
 import ar.melomano.ui.AddTarget
 import ar.melomano.ui.LoadVm
@@ -14,6 +17,7 @@ import ar.melomano.ui.components.LoadableContent
 import ar.melomano.ui.components.Screen
 import ar.melomano.ui.components.SectionTitle
 import ar.melomano.ui.components.TrackRow
+import ar.melomano.ui.downloads.DownloadProgress
 import ar.melomano.ui.formatLength
 import ar.melomano.ui.screenViewModel
 import ar.melomano.ui.songs
@@ -21,7 +25,10 @@ import ar.melomano.ui.songs
 @Composable
 fun AlbumScreen(id: Long) {
     val actions = LocalActions.current
-    val vm = screenViewModel { api -> LoadVm { api().album(id) } }
+    // A downloaded album is brought up to date with what the server returns.
+    val vm = screenViewModel { api -> LoadVm { api().album(id).also { actions.downloads.update(it) } } }
+    val collections by actions.downloads.collections.collectAsState()
+    val downloaded = collections.any { it.kind == Kind.ALBUM && it.id == id }
     val title = (vm.state as? Loadable.Ready)?.data?.title.orEmpty()
     Screen(title = title, onBack = actions.nav::back) { padding ->
         LoadableContent(vm.state, vm::reload) { album ->
@@ -39,6 +46,7 @@ fun AlbumScreen(id: Long) {
                         onLink = { actions.nav.artist(album.artist.id) },
                     )
                     PlayButtons(onPlay = { actions.player.play(album.tracks) }, onMore = { actions.albumMenu(album) })
+                    if (downloaded) DownloadProgress(album.tracks.map { it.id })
                 }
                 album.tracks.forEachIndexed { i, track ->
                     if (discs && (i == 0 || track.discNumber != album.tracks[i - 1].discNumber)) {
@@ -67,6 +75,7 @@ private fun UiActions.albumMenu(album: AlbumDetail) {
             MenuAction("A continuación") { playNext(album.tracks) },
             MenuAction("Agregar a la cola") { enqueue(album.tracks) },
             MenuAction("Agregar a playlist…") { overlays.addTo = AddTarget.Album(album.id) },
+            downloadAction(Kind.ALBUM, album.id) { download(album) },
             MenuAction("Ir al artista") { nav.artist(album.artist.id) },
         ),
     )
