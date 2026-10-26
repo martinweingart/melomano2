@@ -2,6 +2,8 @@ package ar.melomano.ui
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -21,14 +23,25 @@ import kotlinx.coroutines.launch
 
 val Context.app get() = applicationContext as MelomanoApp
 
-/** A ViewModel of the current screen (its back stack entry), created with the API. */
+/** Something that loads from the server and can try again after an error. */
+interface Retryable {
+    fun retryIfFailed()
+}
+
+/**
+ * A ViewModel of the current screen (its back stack entry), created with the API. If it is
+ * Retryable, it tries again when the server answers again.
+ */
 @Composable
 inline fun <reified VM : ViewModel> screenViewModel(
     key: String? = null,
     crossinline create: (api: () -> MelomanoApi) -> VM,
 ): VM {
     val app = LocalContext.current.app
-    return viewModel(key = key) { create(app::api) }
+    val vm = viewModel(key = key) { create(app::api) }
+    val online by app.status.online.collectAsState()
+    if (vm is Retryable) LaunchedEffect(vm, online) { if (online) vm.retryIfFailed() }
+    return vm
 }
 
 sealed interface Loadable<out T> {
@@ -38,13 +51,17 @@ sealed interface Loadable<out T> {
 }
 
 /** Something loaded once, that can be reloaded (keeping what it shows meanwhile). */
-class LoadVm<T>(private val load: suspend () -> T) : ViewModel() {
+class LoadVm<T>(private val load: suspend () -> T) : ViewModel(), Retryable {
     var state by mutableStateOf<Loadable<T>>(Loadable.Loading)
         private set
     private var job: Job? = null
 
     init {
         reload()
+    }
+
+    override fun retryIfFailed() {
+        if (state is Loadable.Failed) reload()
     }
 
     fun reload() {
@@ -118,10 +135,14 @@ class Paged<T>(
 class BrowseVm<T>(
     val sorts: List<Pair<String, String>>,
     private val fetch: suspend (sort: String, offset: Int, limit: Int) -> Page<T>,
-) : ViewModel() {
+) : ViewModel(), Retryable {
     var sort by mutableStateOf(sorts.first().first)
         private set
     val list = Paged(viewModelScope) { offset, limit -> fetch(sort, offset, limit) }
+
+    override fun retryIfFailed() {
+        if (list.error != null) list.retry()
+    }
 
     fun changeSort(sort: String) {
         if (sort == this.sort) return

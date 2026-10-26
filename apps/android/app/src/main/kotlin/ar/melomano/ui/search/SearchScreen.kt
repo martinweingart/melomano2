@@ -29,6 +29,7 @@ import ar.melomano.data.MelomanoApi
 import ar.melomano.data.SearchResults
 import ar.melomano.data.errorMessage
 import ar.melomano.ui.LocalActions
+import ar.melomano.ui.Retryable
 import ar.melomano.ui.components.AlbumRow
 import ar.melomano.ui.components.AppIcon
 import ar.melomano.ui.components.ArtistRow
@@ -46,7 +47,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Searches while typing, 250 ms after the last key. */
-class SearchVm(private val api: () -> MelomanoApi) : ViewModel() {
+class SearchVm(private val api: () -> MelomanoApi) : ViewModel(), Retryable {
     var query by mutableStateOf("")
         private set
     var results by mutableStateOf<SearchResults?>(null)
@@ -56,6 +57,10 @@ class SearchVm(private val api: () -> MelomanoApi) : ViewModel() {
     var error by mutableStateOf<String?>(null)
         private set
     private var job: Job? = null
+
+    override fun retryIfFailed() {
+        if (error != null) change(query)
+    }
 
     fun change(query: String) {
         this.query = query

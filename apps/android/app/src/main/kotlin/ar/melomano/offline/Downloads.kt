@@ -19,6 +19,7 @@ import androidx.room.Room
 import ar.melomano.data.AlbumDetail
 import ar.melomano.data.MelomanoApi
 import ar.melomano.data.PlaylistDetail
+import ar.melomano.data.CONNECT_TIMEOUT_SECONDS
 import ar.melomano.data.ServerSettings
 import ar.melomano.data.TrackSummary
 import ar.melomano.data.artworkUrl
@@ -55,14 +56,14 @@ data class TrackDownload(val state: State, val bytes: Long) {
  * a song that a playlist also has.
  */
 @OptIn(UnstableApi::class)
-class Downloads(context: Context, private val settings: ServerSettings) {
+class Downloads(context: Context, private val settings: ServerSettings, private val client: OkHttpClient) {
     private val context = context.applicationContext
     private val scope = MainScope()
     private val dao = Room.databaseBuilder(context, OfflineDb::class.java, "offline.db").build().dao()
     private val databaseProvider = StandaloneDatabaseProvider(context)
     private val cache = SimpleCache(File(context.filesDir, "downloads"), NoOpCacheEvictor(), databaseProvider)
     private val http = DefaultHttpDataSource.Factory()
-    private val client = OkHttpClient()
+        .setConnectTimeoutMs((CONNECT_TIMEOUT_SECONDS * 1000).toInt())
     private val coverDir = File(context.filesDir, "covers")
 
     // Collections change one at a time, so two of them never fight over a shared track.

@@ -67,7 +67,7 @@ fun ServerScreen(onBack: (() -> Unit)?, onSaved: (changed: Boolean) -> Unit) {
         error = null
         scope.launch {
             try {
-                val libraryId = createApi(url).health().libraryId
+                val libraryId = createApi(url, app.http).health().libraryId
                 val known = settings.libraryId
                 // Unknown, the same address is taken as the same server.
                 val sameLibrary = if (known == null) url == settings.url.value else known == libraryId

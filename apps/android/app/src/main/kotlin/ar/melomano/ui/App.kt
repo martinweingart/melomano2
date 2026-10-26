@@ -2,29 +2,37 @@ package ar.melomano.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -52,6 +60,7 @@ import ar.melomano.ui.playlists.PlaylistsScreen
 import ar.melomano.ui.search.SearchScreen
 import ar.melomano.ui.settings.ServerScreen
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 private data class Tab(val route: Any, val label: String, val icon: Int)
@@ -96,8 +105,9 @@ private fun Main(player: PlayerConnection, server: String) {
         UiActions(Navigator(nav), player, app.downloads, overlays, { scope.launch { snackbar.showSnackbar(it) } }, scope)
     }
     val trackDownloads by app.downloads.tracks.collectAsState()
-    LaunchedEffect(player) { player.failures.collect { snackbar.showSnackbar(it) } }
-    LaunchedEffect(Unit) { checkServer(app, server, actions) { nav.selectTab(DownloadsRoute) } }
+    // Only the last failure: without the server, a queue can skip many tracks in a row.
+    LaunchedEffect(player) { player.failures.collectLatest { snackbar.showSnackbar(it) } }
+    LaunchedEffect(Unit) { checkServer(app, server, actions) }
 
     val entry by nav.currentBackStackEntryAsState()
     val destination = entry?.destination
@@ -107,6 +117,24 @@ private fun Main(player: PlayerConnection, server: String) {
         if (index >= 0) tab = index
     }
     val fullScreen = destination?.hasRoute(NowPlayingRoute::class) == true
+
+    // Without the server the app goes to the downloads, unless the player or the queue is
+    // open. When it answers again, the screens that failed load again (see screenViewModel).
+    val online by app.status.online.collectAsState()
+    var wasOffline by remember { mutableStateOf(false) }
+    LaunchedEffect(online) {
+        if (!online) {
+            wasOffline = true
+            val listening = destination?.hasRoute(NowPlayingRoute::class) == true ||
+                destination?.hasRoute(QueueRoute::class) == true
+            if (!listening && tab != TABS.lastIndex && app.downloads.hasAny()) nav.selectTab(DownloadsRoute)
+        } else if (wasOffline) {
+            wasOffline = false
+            // Downloads that failed without the network go on.
+            app.downloads.reconcile()
+            app.downloads.refresh(app.api())
+        }
+    }
 
     CompositionLocalProvider(
         LocalActions provides actions,
@@ -119,6 +147,7 @@ private fun Main(player: PlayerConnection, server: String) {
             bottomBar = {
                 if (!fullScreen) {
                     Column {
+                        if (!online) OfflineBanner(app.status::check)
                         MiniPlayer()
                         NavigationBar {
                             TABS.forEachIndexed { i, item ->
@@ -173,21 +202,37 @@ private fun Main(player: PlayerConnection, server: String) {
     }
 }
 
+@Composable
+private fun OfflineBanner(onRetry: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.errorContainer) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Sin conexión con el server", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            TextButton(onClick = onRetry) { Text("Reintentar") }
+        }
+    }
+}
+
 /**
- * When the app opens: without the server it goes to the downloads, if there are any. With
- * it, it checks that the server still has the same library (its database could have been
- * created again, with other ids) and brings the downloads up to date.
+ * When the app opens: without the server it goes offline (see Main). With it, it checks
+ * that the server still has the same library (its database could have been created again,
+ * with other ids) and brings the downloads up to date.
  */
-private suspend fun checkServer(app: MelomanoApp, server: String, actions: UiActions, openDownloads: () -> Unit) {
+private suspend fun checkServer(app: MelomanoApp, server: String, actions: UiActions) {
     val health = try {
-        createApi(server, timeoutSeconds = 3).health()
+        createApi(server, app.http, timeoutSeconds = 3).health()
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
         null
     }
     if (health == null) {
-        if (app.downloads.hasAny()) openDownloads()
+        // A timeout cancels the request, so the interceptor does not count it.
+        app.status.lost()
         return
     }
     val known = app.settings.libraryId

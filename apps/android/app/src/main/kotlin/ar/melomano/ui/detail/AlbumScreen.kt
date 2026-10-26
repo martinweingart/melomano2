@@ -1,9 +1,15 @@
 package ar.melomano.ui.detail
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
 import ar.melomano.data.AlbumDetail
 import ar.melomano.offline.Kind
 import ar.melomano.ui.ActionSheet
@@ -34,32 +40,34 @@ fun AlbumScreen(id: Long) {
         LoadableContent(vm.state, vm::reload) { album ->
             // Several discs show a title for each; the artist shows on tracks of another one.
             val discs = album.tracks.mapNotNull { it.discNumber }.distinct().size > 1
-            LazyColumn(contentPadding = padding) {
-                item {
-                    DetailHeader(
-                        title = album.title,
-                        details = listOfNotNull(album.year?.toString(), songs(album.trackCount), formatLength(album.durationMs))
-                            .joinToString(" · "),
-                        coverId = album.coverId,
-                        showCover = true,
-                        link = album.artist.name,
-                        onLink = { actions.nav.artist(album.artist.id) },
-                    )
-                    PlayButtons(onPlay = { actions.player.play(album.tracks) }, onMore = { actions.albumMenu(album) })
-                    if (downloaded) DownloadProgress(album.tracks.map { it.id })
-                }
-                album.tracks.forEachIndexed { i, track ->
-                    if (discs && (i == 0 || track.discNumber != album.tracks[i - 1].discNumber)) {
-                        item(key = "disc-$i") { SectionTitle("Disco ${track.discNumber ?: "?"}") }
-                    }
-                    item(key = track.id) {
-                        TrackRow(
-                            track,
-                            onClick = { actions.player.playNow(listOf(track)) },
-                            onMore = { actions.trackMenu(track) },
-                            number = true,
-                            showArtist = track.artist.id != album.artist.id,
-                        )
+            // The header stays in place; only the tracks scroll.
+            Column(Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize()) {
+                DetailHeader(
+                    title = album.title,
+                    details = listOfNotNull(album.year?.toString(), songs(album.trackCount), formatLength(album.durationMs))
+                        .joinToString(" · "),
+                    coverId = album.coverId,
+                    showCover = true,
+                    link = album.artist.name,
+                    onLink = { actions.nav.artist(album.artist.id) },
+                )
+                PlayButtons(onPlay = { actions.player.play(album.tracks) }, onMore = { actions.albumMenu(album) })
+                if (downloaded) DownloadProgress(album.tracks.map { it.id })
+                HorizontalDivider()
+                LazyColumn(contentPadding = PaddingValues(bottom = padding.calculateBottomPadding())) {
+                    album.tracks.forEachIndexed { i, track ->
+                        if (discs && (i == 0 || track.discNumber != album.tracks[i - 1].discNumber)) {
+                            item(key = "disc-$i") { SectionTitle("Disco ${track.discNumber ?: "?"}") }
+                        }
+                        item(key = track.id) {
+                            TrackRow(
+                                track,
+                                onClick = { actions.player.playNow(listOf(track)) },
+                                onMore = { actions.trackMenu(track) },
+                                number = true,
+                                showArtist = track.artist.id != album.artist.id,
+                            )
+                        }
                     }
                 }
             }

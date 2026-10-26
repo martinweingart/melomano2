@@ -31,9 +31,11 @@ La app Android descarga canciones, álbumes y playlists para escucharlos sin el 
    - Conectarse a un server con otra biblioteca borra las descargas, después de confirmarlo.
    - Si al abrir la app el server de siempre tiene otra biblioteca (porque se volvió a crear la base), se vacían la cola y las descargas y se muestra un aviso.
 5. **Actualización con el server:** un álbum o una playlist descargados se actualizan con lo que devuelve el server al abrir su pantalla y al arrancar la app (`refresh`): se descargan las canciones nuevas y se borran las quitadas. Si el server responde 404, la descarga se elimina. Las canciones descargadas sueltas no se revisan.
-6. **UI:**
+6. **Estado de la conexión** (`ServerStatus`): un interceptor del cliente HTTP compartido (API, portadas) marca el server como disponible con cualquier respuesta y como no disponible con un error de conexión. Los pedidos cancelados y los que van a otra dirección no cuentan. También se vuelve a comprobar cuando Android avisa un cambio de red. Sin server, la app pregunta por `/api/health` cada 5 segundos, y cuando responde, las pantallas que habían fallado se recargan solas y se retoman las descargas que fallaron.
+   - Conectar con el server tiene un límite de 3 segundos (API, portadas, streaming y descargas). En la LAN alcanza de sobra, y sin server las pantallas fallan enseguida en lugar de quedar esperando 10 segundos.
+7. **UI:**
    - Hay una cuarta pestaña, **Descargas**, con playlists, álbumes y canciones sueltas, el espacio que ocupan, "Reproducir todo" (solo lo que terminó de bajar) y el progreso con "Reintentar". Sus pantallas leen de Room, así que funcionan sin server.
-   - Si al abrir la app el server no responde en 3 segundos y hay descargas, la app arranca en esa pestaña.
+   - Si al abrir la app el server no responde en 3 segundos, o si deja de responder mientras se usa, la app pasa a esa pestaña (si hay descargas), salvo que estén abiertas la pantalla de reproducción o la cola. Abajo aparece la franja "Sin conexión con el server", con "Reintentar".
    - Los menús ⋯ de una canción, un álbum y una playlist tienen "Descargar" o "Quitar descarga". Las filas de canciones muestran si están descargadas, si se están bajando o si fallaron. Un álbum o una playlist descargados muestran cuántas canciones terminaron.
    - Sin server, las canciones que no están descargadas fallan y se saltean, igual que un archivo que falta (ver 0010).
 
