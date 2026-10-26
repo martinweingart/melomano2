@@ -84,6 +84,24 @@ node apps/server/dist/cli.js scan   # desde apps/server si se usa un DATA_DIR re
 
 En producción, el server sirve la web en el mismo puerto que la API. Si la web no está compilada, solo sirve la API.
 
+### Iniciar con el sistema (systemd)
+
+En Linux con systemd (Ubuntu, Debian, Arch…), [`deploy/melomano.service`](deploy/melomano.service) arranca el server con la máquina y lo reinicia si se cae. Después de compilar con `npm run build` y crear el `.env`:
+
+```sh
+which node                                             # ruta de Node para ExecStart
+sudo cp deploy/melomano.service /etc/systemd/system/
+sudo nano /etc/systemd/system/melomano.service          # usuario, ruta del repo y de Node
+sudo systemctl daemon-reload
+sudo systemctl enable --now melomano                   # arranca ahora y en cada inicio
+systemctl status melomano
+journalctl -u melomano -f                              # logs
+```
+
+- El servicio no escanea solo: el scan se lanza desde la web o con `node dist/cli.js scan` en `apps/server`.
+- Para actualizar: `git pull`, `npm install && npm run build` y `sudo systemctl restart melomano`.
+- Si hay firewall, abrir el puerto para el teléfono (con ufw: `sudo ufw allow 4747/tcp`).
+
 ## App Android
 
 Requiere Android 8 o superior en el teléfono y, para compilarla, JDK 17 y el Android SDK (alcanza con el que instala Android Studio).
@@ -122,6 +140,7 @@ Se configura con variables de entorno. Opcionalmente se pueden poner en un archi
 apps/server/     API, scanner y base de datos (Node.js + TypeScript + SQLite)
 apps/web/        cliente web (Vite + React + TanStack Query + Tailwind)
 apps/android/    app Android (Kotlin + Compose + Media3), proyecto Gradle aparte
+deploy/          servicio de systemd para iniciar el server con el sistema
 docs/            arquitectura y registro de decisiones
 ```
 

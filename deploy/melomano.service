@@ -1,0 +1,16 @@
+# Servicio de systemd para iniciar Melómano con el sistema (ver README, "Iniciar con el sistema").
+# Reemplazar TU_USUARIO, /ruta/a/melomano y /ruta/a/node (la salida de `which node`).
+[Unit]
+Description=Melómano
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=TU_USUARIO
+# Como `npm start`: lee el .env de la raíz y la base queda en apps/server/data.
+WorkingDirectory=/ruta/a/melomano/apps/server
+ExecStart=/ruta/a/node --env-file-if-exists=../../.env dist/main.js
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
