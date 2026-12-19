@@ -15,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -22,87 +23,47 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import ar.melomano.R
-import ar.melomano.data.MelomanoApi
 import ar.melomano.data.SearchResults
-import ar.melomano.data.errorMessage
 import ar.melomano.ui.LocalActions
-import ar.melomano.ui.Retryable
+import ar.melomano.ui.LocalCatalog
 import ar.melomano.ui.components.AlbumRow
 import ar.melomano.ui.components.AppIcon
 import ar.melomano.ui.components.ArtistRow
 import ar.melomano.ui.components.GenreRow
-import ar.melomano.ui.components.Loading
 import ar.melomano.ui.components.Message
 import ar.melomano.ui.components.PlaylistRow
 import ar.melomano.ui.components.Screen
 import ar.melomano.ui.components.SectionTitle
 import ar.melomano.ui.components.TrackRow
-import ar.melomano.ui.screenViewModel
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-/** Searches while typing, 250 ms after the last key. */
-class SearchVm(private val api: () -> MelomanoApi) : ViewModel(), Retryable {
-    var query by mutableStateOf("")
-        private set
-    var results by mutableStateOf<SearchResults?>(null)
-        private set
-    var loading by mutableStateOf(false)
-        private set
-    var error by mutableStateOf<String?>(null)
-        private set
-    private var job: Job? = null
-
-    override fun retryIfFailed() {
-        if (error != null) change(query)
-    }
-
-    fun change(query: String) {
-        this.query = query
-        job?.cancel()
-        if (query.isBlank()) {
-            results = null
-            loading = false
-            error = null
-            return
-        }
-        loading = true
-        job = viewModelScope.launch {
-            delay(250)
-            try {
-                results = api().search(query.trim().take(200))
-                error = null
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                error = errorMessage(e)
-            }
-            loading = false
-        }
-    }
-}
+/** How many results of each kind it shows. */
+private const val LIMIT = 20
 
 @Composable
 fun SearchScreen() {
     val actions = LocalActions.current
-    val vm = screenViewModel { api -> SearchVm(api) }
+    val catalog = LocalCatalog.current
+    var query by rememberSaveable { mutableStateOf("") }
+    // Kept while the next ones are found, so the list does not blink while typing.
+    var results by remember { mutableStateOf<SearchResults?>(null) }
+    LaunchedEffect(catalog, query) {
+        results = if (query.isBlank()) null else withContext(Dispatchers.Default) { catalog.search(query, LIMIT) }
+    }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { if (vm.query.isEmpty()) focus.requestFocus() }
+    LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocus() }
 
     Screen(title = "Buscar", actions = { AppIcon(R.drawable.ic_settings, "Ajustes", actions.nav::settings) }) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             OutlinedTextField(
-                value = vm.query,
-                onValueChange = vm::change,
+                value = query,
+                onValueChange = { query = it },
                 placeholder = { Text("Artistas, álbumes, canciones…") },
                 leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
                 trailingIcon = {
-                    if (vm.query.isNotEmpty()) AppIcon(R.drawable.ic_close, "Borrar") { vm.change("") }
+                    if (query.isNotEmpty()) AppIcon(R.drawable.ic_close, "Borrar") { query = "" }
                 },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -111,14 +72,7 @@ fun SearchScreen() {
                     .padding(horizontal = 16.dp)
                     .focusRequester(focus),
             )
-            val results = vm.results
-            val error = vm.error
-            when {
-                error != null -> Message(error)
-                results == null -> if (vm.loading) Loading()
-                results.isEmpty() -> if (!vm.loading) Message("Sin resultados para «${vm.query}»")
-                else -> Results(results)
-            }
+            results?.let { if (it.isEmpty()) Message("Sin resultados para «${query.trim()}»") else Results(it) }
         }
     }
 }
@@ -142,7 +96,7 @@ private fun Results(results: SearchResults) {
         if (results.tracks.isNotEmpty()) {
             item { SectionTitle("Canciones") }
             items(results.tracks, key = { "track-${it.id}" }) { track ->
-                TrackRow(track, { actions.player.playNow(listOf(track)) }, { actions.trackMenu(track) })
+                TrackRow(track, { actions.playNow(track) }, { actions.trackMenu(track) })
             }
         }
         if (results.genres.isNotEmpty()) {

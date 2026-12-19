@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -38,6 +39,7 @@ import ar.melomano.data.PlaylistSummary
 import ar.melomano.data.TrackSummary
 import ar.melomano.data.artworkUrl
 import ar.melomano.ui.LocalActions
+import ar.melomano.ui.LocalAvailability
 import ar.melomano.ui.LocalServer
 import ar.melomano.ui.LocalTrackDownloads
 import ar.melomano.offline.TrackDownload
@@ -46,6 +48,9 @@ import ar.melomano.ui.formatDuration
 import ar.melomano.ui.formatLength
 import ar.melomano.ui.songs
 import coil3.compose.AsyncImage
+
+/** Dims what cannot be played without the server (see Availability). */
+private fun Modifier.dimmedUnless(available: Boolean) = if (available) this else alpha(0.38f)
 
 /** The cover of an album or track, or a note when there is none. */
 @Composable
@@ -90,7 +95,7 @@ fun TrackRow(
 ) {
     val color = if (current) MaterialTheme.colorScheme.primary else Color.Unspecified
     ListItem(
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier.clickable(onClick = onClick).dimmedUnless(LocalAvailability.current.track(track.id)),
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         leadingContent = {
             if (number) {
@@ -140,7 +145,7 @@ fun DownloadIcon(download: TrackDownload?) {
 @Composable
 fun AlbumRow(album: AlbumSummary, onClick: () -> Unit) {
     ListItem(
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier.clickable(onClick = onClick).dimmedUnless(LocalAvailability.current.album(album.id)),
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         leadingContent = { Cover(album.coverId, 56.dp) },
         headlineContent = { Text(album.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -159,6 +164,7 @@ fun AlbumRow(album: AlbumSummary, onClick: () -> Unit) {
 fun AlbumCard(album: AlbumSummary, onClick: () -> Unit, modifier: Modifier = Modifier, showArtist: Boolean = true) {
     Column(
         modifier
+            .dimmedUnless(LocalAvailability.current.album(album.id))
             .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .padding(8.dp),
@@ -189,7 +195,7 @@ fun AlbumCard(album: AlbumSummary, onClick: () -> Unit, modifier: Modifier = Mod
 @Composable
 fun ArtistRow(artist: ArtistSummary, onClick: () -> Unit) {
     ListItem(
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier.clickable(onClick = onClick).dimmedUnless(LocalAvailability.current.artist(artist.id)),
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         leadingContent = {
             Box(
@@ -214,7 +220,7 @@ fun ArtistRow(artist: ArtistSummary, onClick: () -> Unit) {
 @Composable
 fun GenreRow(genre: GenreSummary, onClick: () -> Unit) {
     ListItem(
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier.clickable(onClick = onClick).dimmedUnless(LocalAvailability.current.genre(genre.id)),
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         headlineContent = { Text(genre.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = { Text(songs(genre.trackCount)) },
@@ -224,7 +230,7 @@ fun GenreRow(genre: GenreSummary, onClick: () -> Unit) {
 @Composable
 fun PlaylistRow(playlist: PlaylistSummary, onClick: () -> Unit) {
     ListItem(
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier.clickable(onClick = onClick).dimmedUnless(LocalAvailability.current.playlist(playlist.id)),
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         leadingContent = { Cover(playlist.coverId, 56.dp) },
         headlineContent = { Text(playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },

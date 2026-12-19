@@ -2,6 +2,7 @@ import Fastify, { type FastifyError, type FastifyServerOptions } from "fastify";
 import type { Config } from "../config.js";
 import type { Db } from "../db/connection.js";
 import { registerArtworkRoutes } from "../modules/artwork/routes.js";
+import { registerCatalogRoutes } from "../modules/catalog/routes.js";
 import { registerLibraryRoutes } from "../modules/library/routes.js";
 import { registerPlaylistRoutes } from "../modules/playlists/routes.js";
 import { registerScanRoutes } from "../modules/scanner/routes.js";
@@ -61,6 +62,7 @@ export function createApp({ config, db, logger = false, webDir }: AppDeps) {
   });
 
   registerLibraryRoutes(app, db, config);
+  registerCatalogRoutes(app, db);
   registerSearchRoutes(app, db);
   registerStreamRoutes(app, db);
   registerArtworkRoutes(app, config);

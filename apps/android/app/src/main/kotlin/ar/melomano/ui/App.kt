@@ -1,10 +1,13 @@
 package ar.melomano.ui
 
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
@@ -33,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -43,14 +47,16 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import ar.melomano.MelomanoApp
 import ar.melomano.R
-import ar.melomano.data.createApi
+import ar.melomano.data.Catalog
 import ar.melomano.player.PlayerConnection
+import ar.melomano.ui.components.AppIcon
+import ar.melomano.ui.components.Loading
+import ar.melomano.ui.components.Message
 import ar.melomano.ui.components.OverlayHost
+import ar.melomano.ui.components.Screen
 import ar.melomano.ui.detail.AlbumScreen
 import ar.melomano.ui.detail.ArtistScreen
 import ar.melomano.ui.detail.GenreScreen
-import ar.melomano.ui.downloads.DownloadedScreen
-import ar.melomano.ui.downloads.DownloadsScreen
 import ar.melomano.ui.library.LibraryScreen
 import ar.melomano.ui.player.MiniPlayer
 import ar.melomano.ui.player.NowPlayingScreen
@@ -58,8 +64,8 @@ import ar.melomano.ui.player.QueueScreen
 import ar.melomano.ui.playlists.PlaylistScreen
 import ar.melomano.ui.playlists.PlaylistsScreen
 import ar.melomano.ui.search.SearchScreen
+import ar.melomano.ui.settings.DownloadsSection
 import ar.melomano.ui.settings.ServerScreen
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
@@ -69,7 +75,6 @@ private val TABS = listOf(
     Tab(LibraryRoute, "Biblioteca", R.drawable.ic_library),
     Tab(SearchRoute, "Buscar", R.drawable.ic_search),
     Tab(PlaylistsRoute, "Playlists", R.drawable.ic_playlist),
-    Tab(DownloadsRoute, "Descargas", R.drawable.ic_download),
 )
 
 /** Opens a tab where it was left. */
@@ -94,51 +99,115 @@ fun App(player: PlayerConnection) {
     }
 }
 
+/**
+ * Keeps the catalog up to date and shows the app once there is one. The first time it has
+ * to come from the server; from then on the phone's copy is used while a newer one arrives.
+ */
 @Composable
 private fun Main(player: PlayerConnection, server: String) {
+    val app = LocalContext.current.app
+    val catalog by app.catalog.catalog.collectAsState()
+    val online by app.status.online.collectAsState()
+    var wasOffline by remember { mutableStateOf(false) }
+    LaunchedEffect(online) {
+        if (!online) {
+            wasOffline = true
+            return@LaunchedEffect
+        }
+        app.catalog.sync()
+        if (wasOffline) {
+            wasOffline = false
+            // Downloads that failed without the network go on.
+            app.downloads.reconcile()
+        }
+    }
+    LaunchedEffect(player) {
+        app.catalog.otherLibrary.collect {
+            player.clear()
+            Toast.makeText(app, "El server tiene otra biblioteca: se vaciaron la cola y las descargas", Toast.LENGTH_LONG).show()
+        }
+    }
+    // Back in the app after a while.
+    LifecycleResumeEffect(Unit) {
+        if (app.status.online.value) app.catalog.requestSync()
+        onPauseOrDispose {}
+    }
+
+    when (val current = catalog) {
+        null -> FirstSync(app, player)
+        else -> Screens(player, server, current, online)
+    }
+}
+
+/** While there is no catalog: the only moment when the app needs the server. */
+@Composable
+private fun FirstSync(app: MelomanoApp, player: PlayerConnection) {
+    val error by app.catalog.error.collectAsState()
+    val scope = rememberCoroutineScope()
+    var changingServer by remember { mutableStateOf(false) }
+    if (changingServer) {
+        BackHandler { changingServer = false }
+        ServerScreen(
+            onBack = { changingServer = false },
+            onSaved = { changed ->
+                if (changed) player.clear()
+                changingServer = false
+            },
+        )
+        return
+    }
+    Screen(title = "Melómano", actions = { AppIcon(R.drawable.ic_settings, "Ajustes") { changingServer = true } }) { padding ->
+        val message = error
+        if (message == null) {
+            Loading(Modifier.padding(padding).fillMaxSize())
+        } else {
+            Message(
+                "$message.\nLa primera vez hace falta para bajar el catálogo.",
+                Modifier.padding(padding).fillMaxSize(),
+                onRetry = { scope.launch { app.catalog.sync() } },
+            )
+        }
+    }
+}
+
+@Composable
+private fun Screens(player: PlayerConnection, server: String, catalog: Catalog, online: Boolean) {
     val nav = rememberNavController()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val overlays = remember { Overlays() }
     val app = LocalContext.current.app
     val actions = remember(nav, player) {
-        UiActions(Navigator(nav), player, app.downloads, overlays, { scope.launch { snackbar.showSnackbar(it) } }, scope)
+        UiActions(
+            Navigator(nav),
+            player,
+            app.downloads,
+            app.status,
+            overlays,
+            { scope.launch { snackbar.showSnackbar(it) } },
+            scope,
+        )
     }
     val trackDownloads by app.downloads.tracks.collectAsState()
     // Only the last failure: without the server, a queue can skip many tracks in a row.
     LaunchedEffect(player) { player.failures.collectLatest { snackbar.showSnackbar(it) } }
-    LaunchedEffect(Unit) { checkServer(app, server, actions) }
 
     val entry by nav.currentBackStackEntryAsState()
     val destination = entry?.destination
     var tab by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(destination) {
+        // The library can change from the web: moving around the app is a good moment to look.
+        if (app.status.online.value) app.catalog.requestSync()
         val index = TABS.indexOfFirst { destination?.hasRoute(it.route::class) == true }
         if (index >= 0) tab = index
     }
     val fullScreen = destination?.hasRoute(NowPlayingRoute::class) == true
 
-    // Without the server the app goes to the downloads, unless the player or the queue is
-    // open. When it answers again, the screens that failed load again (see screenViewModel).
-    val online by app.status.online.collectAsState()
-    var wasOffline by remember { mutableStateOf(false) }
-    LaunchedEffect(online) {
-        if (!online) {
-            wasOffline = true
-            val listening = destination?.hasRoute(NowPlayingRoute::class) == true ||
-                destination?.hasRoute(QueueRoute::class) == true
-            if (!listening && tab != TABS.lastIndex && app.downloads.hasAny()) nav.selectTab(DownloadsRoute)
-        } else if (wasOffline) {
-            wasOffline = false
-            // Downloads that failed without the network go on.
-            app.downloads.reconcile()
-            app.downloads.refresh(app.api())
-        }
-    }
-
     CompositionLocalProvider(
         LocalActions provides actions,
         LocalServer provides server,
+        LocalCatalog provides catalog,
+        LocalAvailability provides rememberAvailability(catalog, online, trackDownloads),
         LocalTrackDownloads provides trackDownloads,
     ) {
         Scaffold(
@@ -179,11 +248,6 @@ private fun Main(player: PlayerConnection, server: String) {
                     composable<LibraryRoute> { LibraryScreen() }
                     composable<SearchRoute> { SearchScreen() }
                     composable<PlaylistsRoute> { PlaylistsScreen() }
-                    composable<DownloadsRoute> { DownloadsScreen() }
-                    composable<DownloadedRoute> {
-                        val route = it.toRoute<DownloadedRoute>()
-                        DownloadedScreen(route.kind, route.id)
-                    }
                     composable<AlbumRoute> { AlbumScreen(it.toRoute<AlbumRoute>().id) }
                     composable<ArtistRoute> { ArtistScreen(it.toRoute<ArtistRoute>().id) }
                     composable<GenreRoute> { GenreScreen(it.toRoute<GenreRoute>().id) }
@@ -191,9 +255,11 @@ private fun Main(player: PlayerConnection, server: String) {
                     composable<NowPlayingRoute> { NowPlayingScreen() }
                     composable<QueueRoute> { QueueScreen() }
                     composable<SettingsRoute> {
-                        ServerScreen(onBack = actions.nav::back) { changed ->
-                            if (changed) player.clear() else actions.nav.back()
-                        }
+                        ServerScreen(
+                            onBack = actions.nav::back,
+                            onSaved = { changed -> if (changed) player.clear() else actions.nav.back() },
+                            extra = { DownloadsSection() },
+                        )
                     }
                 }
             }
@@ -215,32 +281,4 @@ private fun OfflineBanner(onRetry: () -> Unit) {
             TextButton(onClick = onRetry) { Text("Reintentar") }
         }
     }
-}
-
-/**
- * When the app opens: without the server it goes offline (see Main). With it, it checks
- * that the server still has the same library (its database could have been created again,
- * with other ids) and brings the downloads up to date.
- */
-private suspend fun checkServer(app: MelomanoApp, server: String, actions: UiActions) {
-    val health = try {
-        createApi(server, app.http, timeoutSeconds = 3).health()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        null
-    }
-    if (health == null) {
-        // A timeout cancels the request, so the interceptor does not count it.
-        app.status.lost()
-        return
-    }
-    val known = app.settings.libraryId
-    if (known != null && health.libraryId != null && known != health.libraryId) {
-        actions.player.clear()
-        app.downloads.removeAll()
-        actions.notify("El server tiene otra biblioteca: se vaciaron la cola y las descargas")
-    }
-    app.settings.setLibraryId(health.libraryId)
-    app.downloads.refresh(app.api())
 }

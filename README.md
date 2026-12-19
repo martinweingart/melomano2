@@ -2,7 +2,7 @@
 
 Servidor self-hosted para gestionar y reproducir una biblioteca de música local, con cliente web y app Android (con reproducción offline).
 
-> Estado: **Milestone 10**. Cliente web y app Android para navegar, buscar y reproducir la biblioteca, con cola persistente, modos de repetición y playlists. Desde la web se separa la música clásica, se prueban discos nuevos y se borran. La app Android reproduce en segundo plano y descarga canciones, álbumes y playlists para escucharlos sin conexión con el server.
+> Estado: **Milestone 11**. Cliente web y app Android para navegar, buscar y reproducir la biblioteca, con cola persistente, modos de repetición y playlists. Desde la web se separa la música clásica, se prueban discos nuevos y se borran. La app Android reproduce en segundo plano, guarda el catálogo en el teléfono y descarga canciones, álbumes y playlists para escucharlos sin conexión con el server.
 
 ## Requisitos
 
@@ -138,7 +138,7 @@ Si no se usa Android Studio, Gradle busca el SDK en `ANDROID_HOME` o en `apps/an
 
 Al abrir la app por primera vez, hay que ingresar la dirección del server en la red, con el puerto: por ejemplo `192.168.0.10:4747`. El server tiene que escuchar en todas las interfaces (`MELOMANO_HOST=0.0.0.0`, el valor por defecto) y el teléfono tiene que estar en la misma red. La dirección se puede cambiar desde el ícono de ajustes.
 
-**Descargas:** desde el menú ⋯ de una canción, un álbum o una playlist. Lo descargado aparece en la pestaña Descargas y se puede escuchar sin el server. Si la app abre sin server, arranca en esa pestaña. Las descargas son de la biblioteca del server: se mantienen si cambia su dirección, pero al conectarse a otro server se borran (la app lo pregunta antes).
+**Descargas:** desde el menú ⋯ de una canción, un álbum o una playlist. Sin el server, la app se usa igual: lo que no está descargado aparece atenuado. En Biblioteca, "Solo descargados" muestra únicamente lo que está en el teléfono, y en Ajustes se ve el espacio que ocupa. La primera vez hace falta el server para bajar el catálogo. Las descargas son de la biblioteca del server: se mantienen si cambia su dirección, pero al conectarse a otro server se borran (la app lo pregunta antes).
 
 ## Configuración
 
@@ -177,7 +177,7 @@ docs/            arquitectura y registro de decisiones
 - [x] M8: Android (navegación, búsqueda, reproducción en segundo plano, cola persistente, playlists)
 - [x] M9: Android offline (descargas de canciones, álbumes y playlists)
 - [x] M10: server y web: secciones (clásica y discos en prueba), mover y borrar discos
-- [ ] M11: Android: catálogo completo en el teléfono y una sola UI con y sin conexión
+- [x] M11: Android: catálogo completo en el teléfono y una sola UI con y sin conexión
 - [ ] M12: Android: secciones, mover y borrar discos
 
 Ver [docs/architecture.md](docs/architecture.md).

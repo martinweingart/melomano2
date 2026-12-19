@@ -56,7 +56,7 @@ fun AppIcon(icon: Int, description: String?, onClick: () -> Unit) {
 
 /** A top bar button that picks the order of a listing. */
 @Composable
-fun SortMenu(sorts: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
+fun <T> SortMenu(sorts: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
     AppIcon(R.drawable.ic_sort, "Ordenar") { open = true }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {

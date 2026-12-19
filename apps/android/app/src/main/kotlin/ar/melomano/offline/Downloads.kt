@@ -17,14 +17,13 @@ import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.DownloadService
 import androidx.room.Room
 import ar.melomano.data.AlbumDetail
-import ar.melomano.data.MelomanoApi
+import ar.melomano.data.Catalog
 import ar.melomano.data.PlaylistDetail
 import ar.melomano.data.CONNECT_TIMEOUT_SECONDS
 import ar.melomano.data.ServerSettings
 import ar.melomano.data.TrackSummary
 import ar.melomano.data.artworkUrl
 import ar.melomano.data.streamUrl
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,7 +36,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import retrofit2.HttpException
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -118,10 +116,6 @@ class Downloads(context: Context, private val settings: ServerSettings, private 
 
     suspend fun hasAny() = dao.collectionList().isNotEmpty()
 
-    fun tracksOf(kind: Kind, id: Long) = dao.tracksOf(kind, id)
-
-    fun allTracks() = dao.allTracks()
-
     fun coverFile(coverId: String): File? = File(coverDir, coverId).takeIf { it.exists() }
 
     /** For the notification: the downloaded cover when there is one. */
@@ -129,22 +123,11 @@ class Downloads(context: Context, private val settings: ServerSettings, private 
         coverFile(coverId)?.toUri() ?: artworkUrl(server, coverId).toUri()
 
     suspend fun download(track: TrackSummary) =
-        save(CollectionEntity(Kind.TRACK, track.id, track.title, track.artist.name, track.coverId, now()), listOf(track))
+        save(track.toCollection(now()), listOf(track))
 
     suspend fun download(album: AlbumDetail) = save(album.toCollection(now()), album.tracks)
 
     suspend fun download(playlist: PlaylistDetail) = save(playlist.toCollection(now()), playlist.items.map { it.track })
-
-    /** Updates a downloaded album or playlist with what the server returned for it. */
-    suspend fun update(album: AlbumDetail) {
-        val current = find(Kind.ALBUM, album.id) ?: return
-        save(album.toCollection(current.addedAt), album.tracks)
-    }
-
-    suspend fun update(playlist: PlaylistDetail) {
-        val current = find(Kind.PLAYLIST, playlist.id) ?: return
-        save(playlist.toCollection(current.addedAt), playlist.items.map { it.track })
-    }
 
     suspend fun remove(kind: Kind, id: Long) = mutex.withLock {
         dao.deleteCollection(kind, id)
@@ -159,24 +142,25 @@ class Downloads(context: Context, private val settings: ServerSettings, private 
     }
 
     /**
-     * Brings the downloaded albums and playlists up to date with the server: new songs are
-     * downloaded and removed ones deleted. One that no longer exists is removed. Stops at
-     * the first connection error. Songs downloaded by themselves are not checked.
+     * Brings the downloads up to date with the library: the new songs of an album or a
+     * playlist are downloaded and the removed ones deleted. What is not in the library any
+     * more is removed.
      */
-    suspend fun refresh(api: MelomanoApi) {
-        for (collection in dao.collectionList()) {
-            try {
-                when (collection.kind) {
-                    Kind.ALBUM -> update(api.album(collection.id))
-                    Kind.PLAYLIST -> update(api.playlist(collection.id))
-                    Kind.TRACK -> {}
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: HttpException) {
-                if (e.code() == 404) remove(collection.kind, collection.id)
-            } catch (e: Exception) {
-                return
+    suspend fun refresh(catalog: Catalog) {
+        for (current in dao.collectionList()) {
+            val (id, addedAt) = current.id to current.addedAt
+            val new = when (current.kind) {
+                Kind.ALBUM -> catalog.album(id)?.let { it.toCollection(addedAt) to it.tracks }
+                Kind.PLAYLIST -> catalog.playlist(id)?.let { it.toCollection(addedAt) to it.items.map { item -> item.track } }
+                Kind.TRACK -> catalog.track(id)?.let { it.toCollection(addedAt) to listOf(it) }
+            }
+            if (new == null) {
+                remove(current.kind, id)
+                continue
+            }
+            val (collection, tracks) = new
+            if (collection != current || tracks != dao.tracksOf(current.kind, id).map { it.toSummary() }) {
+                save(collection, tracks)
             }
         }
     }
@@ -196,8 +180,6 @@ class Downloads(context: Context, private val settings: ServerSettings, private 
         }
         saveCovers()
     }
-
-    private suspend fun find(kind: Kind, id: Long) = dao.collectionList().find { it.kind == kind && it.id == id }
 
     private suspend fun save(collection: CollectionEntity, tracks: List<TrackSummary>) = mutex.withLock {
         dao.save(collection, tracks)
@@ -270,6 +252,9 @@ private fun Download.toTrackDownload(): TrackDownload? = when (state) {
     // Queued, downloading, restarting, or waiting for the network.
     else -> TrackDownload(TrackDownload.State.PENDING, bytesDownloaded)
 }
+
+private fun TrackSummary.toCollection(addedAt: Long) =
+    CollectionEntity(Kind.TRACK, id, title, artist.name, coverId, addedAt)
 
 private fun AlbumDetail.toCollection(addedAt: Long) =
     CollectionEntity(Kind.ALBUM, id, title, artist.name, coverId, addedAt)

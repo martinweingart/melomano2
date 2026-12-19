@@ -268,7 +268,9 @@ fun QueueScreen() {
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(text = { Text("Guardar como playlist") }, onClick = {
                             menu = false
-                            actions.overlays.newPlaylist = NewPlaylistRequest(AddTarget.Tracks(queue.map { it.track.id }))
+                            actions.withServer {
+                                actions.overlays.newPlaylist = NewPlaylistRequest(AddTarget.Tracks(queue.map { it.track.id }))
+                            }
                         })
                         DropdownMenuItem(text = { Text("Vaciar la cola") }, onClick = {
                             menu = false

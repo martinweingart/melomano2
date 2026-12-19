@@ -2,14 +2,9 @@ package ar.melomano.data
 
 import kotlinx.serialization.Serializable
 
-// Responses of the REST API (see docs/api.md and apps/server/src/api-types.ts).
-
-@Serializable
-data class Page<T>(val items: List<T>, val total: Int, val limit: Int, val offset: Int)
-
-/** Responses that are not paginated. */
-@Serializable
-data class Items<T>(val items: List<T>)
+// What the screens show, taken from the Catalog, and the few requests and responses of the
+// REST API besides it (see docs/api.md and apps/server/src/api-types.ts). TrackSummary is
+// also saved with the queue.
 
 @Serializable
 data class Ref(val id: Long, val name: String)
@@ -21,10 +16,8 @@ data class AlbumRef(val id: Long, val title: String)
 @Serializable
 data class Health(val status: String, val version: String, val libraryId: String? = null)
 
-@Serializable
 data class ArtistSummary(val id: Long, val name: String, val albumCount: Int, val trackCount: Int)
 
-@Serializable
 data class ArtistDetail(
     val id: Long,
     val name: String,
@@ -33,7 +26,6 @@ data class ArtistDetail(
     val albums: List<AlbumSummary>,
 )
 
-@Serializable
 data class AlbumSummary(
     val id: Long,
     val title: String,
@@ -44,7 +36,6 @@ data class AlbumSummary(
     val coverId: String?,
 )
 
-@Serializable
 data class AlbumDetail(
     val id: Long,
     val title: String,
@@ -69,19 +60,16 @@ data class TrackSummary(
     val coverId: String?,
 )
 
-@Serializable
 data class GenreSummary(val id: Long, val name: String, val trackCount: Int)
 
-@Serializable
 data class GenreDetail(
     val id: Long,
     val name: String,
-    val artistCount: Int,
-    val albumCount: Int,
-    val trackCount: Int,
+    val albums: List<AlbumSummary>,
+    val artists: List<ArtistSummary>,
+    val tracks: List<TrackSummary>,
 )
 
-@Serializable
 data class SearchResults(
     val artists: List<ArtistSummary>,
     val albums: List<AlbumSummary>,
@@ -90,7 +78,6 @@ data class SearchResults(
     val playlists: List<PlaylistSummary>,
 )
 
-@Serializable
 data class PlaylistSummary(
     val id: Long,
     val name: String,
@@ -101,10 +88,8 @@ data class PlaylistSummary(
 )
 
 /** `id` is the entry, not the track: the same track can be more than once in a playlist. */
-@Serializable
 data class PlaylistItem(val id: Long, val track: TrackSummary)
 
-@Serializable
 data class PlaylistDetail(
     val id: Long,
     val name: String,
@@ -114,6 +99,10 @@ data class PlaylistDetail(
     val coverId: String?,
     val items: List<PlaylistItem>,
 )
+
+/** The answer to changing a playlist; the rest of it comes with the catalog. */
+@Serializable
+data class CreatedPlaylist(val id: Long, val name: String)
 
 @Serializable
 data class NewPlaylist(val name: String)

@@ -170,6 +170,25 @@ Los artistas, álbumes y tracks de un género se obtienen con el filtro `genreId
 - Tienen que aparecer todas las palabras, y cada categoría se busca solo por su nombre: `moon` encuentra el álbum "The Dark Side of the Moon", pero no sus canciones.
 - Los resultados se ordenan por relevancia. Un texto sin letras ni números devuelve las listas vacías.
 
+### Catálogo
+
+`GET /api/catalog`: la biblioteca entera, para los clientes que guardan una copia (Android). No trae lo que se puede calcular, como los conteos.
+
+```jsonc
+{ "libraryId": "3f2a…",
+  "artists": [ { "id": 4, "name": "Pink Floyd" } ],            // por nombre
+  "albums": [ { "id": 3, "title": "…", "section": "main", "artistId": 4, "year": 1973, "coverId": null } ],  // por título
+  "tracks": [ { "id": 5, "title": "Money", "artistId": 4, "albumId": 3, "discNumber": 1, "trackNumber": 6,
+                "year": 1973, "durationMs": 382000, "coverId": null, "addedAt": 1790453326623,
+                "genreIds": [2] } ],                            // por artista, álbum, disco y número
+  "genres": [ { "id": 2, "name": "Rock" } ],                    // por nombre
+  "playlists": [ { "id": 1, "name": "Viaje", "description": null,
+                   "items": [ { "id": 7, "trackId": 5 } ] } ] } // por nombre; items en orden
+```
+
+- El `coverId` de un track es solo el suyo: si vale `null`, se usa el del álbum.
+- Envía un `ETag`. Con `If-None-Match` responde `304` si nada cambió. Se comprime con gzip si el cliente lo acepta.
+
 ### Streaming
 
 `GET /api/stream/:id`: el archivo original del track, sin transcodificar. Sirve directamente como `src` de un `<audio>` o como URL de ExoPlayer.

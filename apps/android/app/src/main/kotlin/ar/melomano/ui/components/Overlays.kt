@@ -23,7 +23,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -40,13 +39,12 @@ import ar.melomano.R
 import ar.melomano.data.AddItems
 import ar.melomano.data.MelomanoApi
 import ar.melomano.data.NewPlaylist
-import ar.melomano.data.PlaylistSummary
 import ar.melomano.data.addTracks
 import ar.melomano.data.errorMessage
 import ar.melomano.ui.ActionSheet
 import ar.melomano.ui.AddTarget
-import ar.melomano.ui.Loadable
 import ar.melomano.ui.LocalActions
+import ar.melomano.ui.LocalCatalog
 import ar.melomano.ui.NewPlaylistRequest
 import ar.melomano.ui.app
 import kotlinx.coroutines.CancellationException
@@ -108,17 +106,7 @@ private suspend fun MelomanoApi.add(playlistId: Long, target: AddTarget) {
 private fun AddToPlaylistSheet(target: AddTarget, onDismiss: () -> Unit) {
     val actions = LocalActions.current
     val app = LocalContext.current.app
-    var playlists by remember { mutableStateOf<Loadable<List<PlaylistSummary>>>(Loadable.Loading) }
-    var attempt by remember { mutableIntStateOf(0) }
-    LaunchedEffect(attempt) {
-        playlists = try {
-            Loadable.Ready(app.api().playlists().items)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Loadable.Failed(errorMessage(e))
-        }
-    }
+    val playlists = LocalCatalog.current.playlists
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Text(
@@ -127,32 +115,25 @@ private fun AddToPlaylistSheet(target: AddTarget, onDismiss: () -> Unit) {
             style = MaterialTheme.typography.titleMedium,
         )
         HorizontalDivider(Modifier.padding(top = 12.dp))
-        LoadableContent(playlists, { attempt++ }, Modifier) { items ->
-            LazyColumn(Modifier.navigationBarsPadding()) {
-                item {
-                    ListItem(
-                        leadingContent = { Icon(painterResource(R.drawable.ic_add), null) },
-                        headlineContent = { Text("Nueva playlist…") },
-                        modifier = Modifier.clickable {
-                            onDismiss()
-                            actions.overlays.newPlaylist = NewPlaylistRequest(target)
-                        },
-                    )
-                }
-                items(items, key = { it.id }) { playlist ->
-                    PlaylistRow(playlist) {
+        LazyColumn(Modifier.navigationBarsPadding()) {
+            item {
+                ListItem(
+                    leadingContent = { Icon(painterResource(R.drawable.ic_add), null) },
+                    headlineContent = { Text("Nueva playlist…") },
+                    modifier = Modifier.clickable {
                         onDismiss()
-                        // The sheet is gone before the request ends.
-                        actions.scope.launch {
-                            try {
-                                app.api().add(playlist.id, target)
-                                actions.notify("Agregado a «${playlist.name}»")
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                actions.notify(errorMessage(e))
-                            }
-                        }
+                        actions.overlays.newPlaylist = NewPlaylistRequest(target)
+                    },
+                )
+            }
+            items(playlists, key = { it.id }) { playlist ->
+                PlaylistRow(playlist) {
+                    onDismiss()
+                    // The sheet is gone before the request ends.
+                    actions.inBackground {
+                        app.api().add(playlist.id, target)
+                        actions.notify("Agregado a «${playlist.name}»")
+                        app.catalog.sync()
                     }
                 }
             }
@@ -177,6 +158,7 @@ private fun NewPlaylistDialog(request: NewPlaylistRequest, onDismiss: () -> Unit
             try {
                 val playlist = app.api().createPlaylist(NewPlaylist(name.trim()))
                 request.target?.let { app.api().add(playlist.id, it) }
+                app.catalog.sync()
                 onDismiss()
                 if (request.target == null) actions.nav.playlist(playlist.id)
                 else actions.notify("Agregado a «${playlist.name}»")

@@ -1,6 +1,7 @@
 package ar.melomano
 
 import android.app.Application
+import ar.melomano.data.CatalogStore
 import ar.melomano.data.MelomanoApi
 import ar.melomano.data.ServerSettings
 import ar.melomano.data.ServerStatus
@@ -26,6 +27,9 @@ class MelomanoApp : Application(), SingletonImageLoader.Factory {
     lateinit var downloads: Downloads
         private set
 
+    lateinit var catalog: CatalogStore
+        private set
+
     private var api: Pair<String, MelomanoApi>? = null
 
     override fun onCreate() {
@@ -36,6 +40,7 @@ class MelomanoApp : Application(), SingletonImageLoader.Factory {
         }
         http = createHttpClient(status.interceptor)
         downloads = Downloads(this, settings, http)
+        catalog = CatalogStore(this, settings, downloads, ::api)
     }
 
     /** Covers with the short connect timeout, so they do not hold up everything without the server. */

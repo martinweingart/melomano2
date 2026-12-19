@@ -1,7 +1,7 @@
 # 0011: Android offline (descargas)
 
 - Fecha: 2026-10-25
-- Estado: aceptada
+- Estado: aceptada. Los puntos 1, 5 y 7 fueron reemplazados por [0013](0013-android-catalogo-local.md)
 
 La app Android descarga canciones, álbumes y playlists para escucharlos sin el server. Con server, todo se sigue navegando en línea como en M8 (ver 0010). Sin server, la pestaña Descargas muestra y reproduce lo descargado.
 

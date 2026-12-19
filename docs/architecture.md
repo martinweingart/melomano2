@@ -35,6 +35,7 @@ apps/server/src/
     ├── library/         # normalize.ts (claves), repository.ts (escrituras), queries.ts (lecturas), routes.ts,
     │                    # roots.ts (carpetas y secciones), service.ts (mover y borrar álbumes), files.ts (archivos y papelera)
     ├── scanner/         # walk.ts, metadata.ts, scanner.ts (orquestación), lock.ts, routes.ts
+    ├── catalog/         # queries.ts, routes.ts (la biblioteca entera, con ETag, para Android)
     ├── search/          # queries.ts (FTS5), routes.ts
     ├── artwork/         # store.ts (archivos de portadas), routes.ts
     ├── stream/          # routes.ts (archivo con HTTP Range)
@@ -143,25 +144,26 @@ apps/web/src/
 
 ## Android
 
-Ver [decisions/0010-android.md](decisions/0010-android.md) y [decisions/0011-android-offline.md](decisions/0011-android-offline.md). Es un proyecto Gradle propio, fuera de los npm workspaces.
+Ver [decisions/0010-android.md](decisions/0010-android.md) , [decisions/0011-android-offline.md](decisions/0011-android-offline.md) y [decisions/0013-android-catalogo-local.md](decisions/0013-android-catalogo-local.md). Es un proyecto Gradle propio, fuera de los npm workspaces.
 
 ```text
 apps/android/app/src/main/kotlin/ar/melomano/
-├── MelomanoApp.kt       # Application: configuración, cliente de la API y descargas
+├── MelomanoApp.kt       # Application: configuración, cliente de la API, catálogo y descargas
 ├── MainActivity.kt      # Compose; conecta el reproductor mientras está visible
-├── data/                # Models.kt (respuestas), MelomanoApi.kt (Retrofit), Server.kt (dirección, URLs, errores)
+├── data/                # Catalog.kt (la biblioteca en memoria: listados, órdenes, búsqueda), CatalogStore.kt (archivo y
+│                        # sincronización), Models.kt, MelomanoApi.kt (Retrofit), Server.kt (dirección, URLs, errores)
 ├── offline/             # OfflineDb.kt (Room), Downloads.kt (colecciones, DownloadManager, cache, portadas),
 │                        # DownloadsService.kt (servicio en primer plano mientras descarga)
 ├── player/              # PlaybackService.kt (MediaSessionService + ExoPlayer), PlayerConnection.kt (MediaController),
 │                        # TrackItems.kt (track ↔ MediaItem), QueueStore.kt (cola guardada)
-└── ui/                  # App.kt (pestañas, NavHost), Navigation.kt (rutas, acciones compartidas), State.kt (Paged, ViewModels)
+└── ui/                  # App.kt (pestañas, NavHost), Navigation.kt (rutas, acciones compartidas), Availability.kt (qué se puede reproducir)
     ├── components/      # filas, portadas, estados, bottom sheets y diálogos
-    └── library/ detail/ search/ playlists/ downloads/ player/ settings/   # pantallas
+    └── library/ detail/ search/ playlists/ player/ settings/   # pantallas
 ```
 
 - **Reproducción:** `PlaybackService` es dueño del ExoPlayer y de la `MediaSession`, así Media3 resuelve la notificación, la pantalla de bloqueo, los auriculares y el Bluetooth. La cola es la playlist del player, y cada entrada lleva su track como JSON en los extras.
 - **Cola guardada:** dos archivos en `filesDir` (los tracks y la posición). Al iniciar, la cola vuelve en pausa.
-- **Datos:** con server, todo se lee de la API en línea. Room guarda solo lo descargado (canciones, álbumes y playlists, con sus tracks), y la pestaña Descargas lo lee de ahí, así que funciona sin server.
+- **Datos:** las pantallas leen siempre del catálogo guardado en el teléfono, que se sincroniza con `GET /api/catalog`. Sin server se ve lo mismo, con lo no descargado atenuado. Room guarda qué se descargó (canciones, álbumes y playlists, con sus tracks).
 - **Descargas:** los archivos los guarda el `DownloadManager` de Media3, uno por track, con el id del track como clave de cache. El reproductor lee de esa cache con `CacheDataSource`: un track descargado suena desde el teléfono y uno sin descargar, por streaming.
 
 ## Testing
@@ -174,5 +176,4 @@ El proyecto no tiene tests automáticos. Cada milestone se verifica a mano y el 
 |---|---|
 | Transcodificación, miniaturas, modo watch, detección de archivos movidos o renombrados | cuando haga falta |
 | Múltiples artistas por track ("feat.") | cuando haga falta |
-| Espejo completo de la biblioteca en Android (sincronización incremental) | cuando haga falta |
 | OpenAPI y generación del cliente Kotlin, Docker, CI | cuando haga falta |

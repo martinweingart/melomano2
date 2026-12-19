@@ -131,6 +131,50 @@ export interface PlaylistDetail extends PlaylistSummary {
   items: PlaylistItem[];
 }
 
+/**
+ * The whole library, for clients that keep a copy. Artists go by name, albums by title and
+ * tracks by artist, album and number; what can be derived (counts, durations) is left out.
+ */
+export interface Catalog {
+  libraryId: string;
+  artists: Ref[];
+  albums: CatalogAlbum[];
+  tracks: CatalogTrack[];
+  genres: Ref[];
+  playlists: CatalogPlaylist[];
+}
+
+export interface CatalogAlbum {
+  id: number;
+  title: string;
+  section: Section;
+  artistId: number;
+  year: number | null;
+  coverId: string | null;
+}
+
+export interface CatalogTrack {
+  id: number;
+  title: string;
+  artistId: number;
+  albumId: number;
+  discNumber: number | null;
+  trackNumber: number | null;
+  year: number | null;
+  durationMs: number | null;
+  /** Its own cover; if null, it shows its album's. */
+  coverId: string | null;
+  addedAt: number;
+  genreIds: number[];
+}
+
+export interface CatalogPlaylist {
+  id: number;
+  name: string;
+  description: string | null;
+  items: { id: number; trackId: number }[];
+}
+
 export interface ScanStats {
   files: number;
   added: number;

@@ -114,14 +114,7 @@ abstract class OfflineDao {
         """SELECT t.* FROM collection_tracks c JOIN tracks t ON t.id = c.trackId
         WHERE c.kind = :kind AND c.collectionId = :id ORDER BY c.position""",
     )
-    abstract fun tracksOf(kind: Kind, id: Long): Flow<List<TrackEntity>>
-
-    /** Every downloaded track once, by artist, album, disc and number. */
-    @Query(
-        """SELECT * FROM tracks ORDER BY artistName COLLATE LOCALIZED, albumTitle COLLATE LOCALIZED,
-        discNumber, trackNumber, title COLLATE LOCALIZED""",
-    )
-    abstract fun allTracks(): Flow<List<TrackEntity>>
+    abstract suspend fun tracksOf(kind: Kind, id: Long): List<TrackEntity>
 
     @Query("SELECT id FROM tracks")
     abstract suspend fun trackIds(): List<Long>

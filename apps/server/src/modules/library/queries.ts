@@ -108,6 +108,13 @@ export const artistInSections = (sections: readonly Section[]) => `
    OR a.id IN (SELECT t.artist_id FROM tracks t JOIN albums al ON al.id = t.album_id
                WHERE ${albumInSections(sections)}))`;
 
+/** Every album by title and the order of every track by artist, for the catalog. */
+export const ALBUM_LIST_SQL = `
+  SELECT al.id, al.title, al.section, al.artist_id AS artistId, ${ALBUM_YEAR} AS year,
+    ${albumCover("al.id")} AS coverId
+  FROM ${ALBUM_FROM} ORDER BY ${ALBUM_ORDER.title}`;
+export const TRACK_LIST_ORDER = TRACK_ORDER.artist;
+
 type Params = Record<string, number>;
 
 interface SectionFilter {
