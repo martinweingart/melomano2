@@ -1,7 +1,7 @@
 # 0010: App Android (navegación y streaming)
 
 - Fecha: 2026-10-04
-- Estado: aceptada. Los puntos 2 y 7 fueron reemplazados por [0013](0013-android-catalogo-local.md)
+- Estado: aceptada. Los puntos 2 y 7 fueron reemplazados por [0013](0013-android-catalogo-local.md), y el 11, por [0014](0014-android-secciones.md)
 
 Primera versión de `apps/android`: navega, busca y reproduce la biblioteca leyendo la API en línea. No cambia la API. Room, la sincronización y las descargas quedan para M9.
 

@@ -62,7 +62,7 @@ export function createApp({ config, db, logger = false, webDir }: AppDeps) {
   });
 
   registerLibraryRoutes(app, db, config);
-  registerCatalogRoutes(app, db);
+  registerCatalogRoutes(app, db, config);
   registerSearchRoutes(app, db);
   registerStreamRoutes(app, db);
   registerArtworkRoutes(app, config);

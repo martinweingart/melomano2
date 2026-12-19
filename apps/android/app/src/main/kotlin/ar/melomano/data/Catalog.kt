@@ -10,6 +10,8 @@ import java.text.Normalizer
 @Serializable
 data class CatalogData(
     val libraryId: String,
+    /** The ones with a folder in the server. */
+    val sections: List<Section> = emptyList(),
     val artists: List<Ref>,
     val albums: List<CatalogAlbum>,
     val tracks: List<CatalogTrack>,
@@ -21,7 +23,7 @@ data class CatalogData(
 data class CatalogAlbum(
     val id: Long,
     val title: String,
-    val section: String,
+    val section: Section,
     val artistId: Long,
     val year: Int?,
     val coverId: String?,
@@ -66,6 +68,9 @@ class Catalog(data: CatalogData) {
 
     val libraryId = data.libraryId
 
+    /** Whether there is a place for classical music, and so two modes. */
+    val hasClassical = Section.CLASSICAL in data.sections || data.albums.any { it.section == Section.CLASSICAL }
+
     private val albumData = data.albums.associateBy { it.id }
     private val artistRefs = data.artists.associateBy { it.id }
     private val artistRank = data.artists.ranks { it.id }
@@ -108,6 +113,7 @@ class Catalog(data: CatalogData) {
         AlbumSummary(
             id = album.id,
             title = album.title,
+            section = album.section,
             artist = artistRefs[album.artistId] ?: return@mapNotNull null,
             year = album.year,
             trackCount = tracks.size,
@@ -132,15 +138,7 @@ class Catalog(data: CatalogData) {
         ArtistSummary(artist.id, artist.name, tracks.distinctBy { it.source.albumId }.size, tracks.size)
     }.associateBy { it.id }
 
-    /** In the order of `entries`. */
-    private val genreEntries: Map<Long, List<Entry>> = buildMap<Long, MutableList<Entry>> {
-        for (entry in this@Catalog.entries) for (genre in entry.source.genreIds) getOrPut(genre) { mutableListOf() } += entry
-    }
-
-    val genres: List<GenreSummary> = data.genres.mapNotNull { genre ->
-        genreEntries[genre.id]?.let { GenreSummary(genre.id, genre.name, it.size) }
-    }
-    private val genreById = genres.associateBy { it.id }
+    private val genreRefs = data.genres
 
     private val playlistDetails: Map<Long, PlaylistDetail> = data.playlists.map { playlist ->
         val items = playlist.items.mapNotNull { item -> entryById[item.trackId]?.let { PlaylistItem(item.id, it.track) } }
@@ -207,11 +205,11 @@ class Catalog(data: CatalogData) {
         return sortedWith(compareByDescending<T> { added.getValue(it) }.thenByDescending(id))
     }
 
-    fun albums(sort: AlbumSort): List<AlbumSummary> = sortedAlbums.getValue(sort).value
+    private fun allAlbums(sort: AlbumSort): List<AlbumSummary> = sortedAlbums.getValue(sort).value
 
-    fun artists(sort: ArtistSort): List<ArtistSummary> = sortedArtists.getValue(sort).value
+    private fun allArtists(sort: ArtistSort): List<ArtistSummary> = sortedArtists.getValue(sort).value
 
-    fun tracks(sort: TrackSort): List<TrackSummary> = sortedTracks.getValue(sort).value
+    private fun allTracks(sort: TrackSort): List<TrackSummary> = sortedTracks.getValue(sort).value
 
     // Details: null if it is not in the library (any more)
 
@@ -221,6 +219,7 @@ class Catalog(data: CatalogData) {
         AlbumDetail(
             id = album.id,
             title = album.title,
+            section = album.section,
             artist = album.artist,
             year = album.year,
             trackCount = album.trackCount,
@@ -233,24 +232,11 @@ class Catalog(data: CatalogData) {
     /** The artist's albums go by year. */
     fun artist(id: Long): ArtistDetail? = artists[id]?.let { artist ->
         val ids = artistEntries.getValue(id).mapTo(mutableSetOf()) { it.source.albumId }
-        ArtistDetail(id, artist.name, artist.albumCount, artist.trackCount, albums(AlbumSort.YEAR).filter { it.id in ids })
+        ArtistDetail(id, artist.name, artist.albumCount, artist.trackCount, allAlbums(AlbumSort.YEAR).filter { it.id in ids })
     }
 
     /** By album. */
     fun artistTracks(id: Long): List<TrackSummary> = artistEntries[id].orEmpty().map { it.track }
-
-    fun genre(id: Long): GenreDetail? = genreById[id]?.let { genre ->
-        val tracks = genreEntries.getValue(id)
-        val albumIds = tracks.mapTo(mutableSetOf()) { it.source.albumId }
-        val artistIds = tracks.mapTo(mutableSetOf()) { it.source.artistId }
-        GenreDetail(
-            id = id,
-            name = genre.name,
-            albums = albums(AlbumSort.ARTIST).filter { it.id in albumIds },
-            artists = artists(ArtistSort.NAME).filter { it.id in artistIds },
-            tracks = tracks.map { it.track },
-        )
-    }
 
     fun playlist(id: Long): PlaylistDetail? = playlistDetails[id]
 
@@ -260,7 +246,7 @@ class Catalog(data: CatalogData) {
         return Containers(
             albums = found.mapTo(mutableSetOf()) { it.source.albumId },
             artists = found.flatMapTo(mutableSetOf()) {
-                listOf(it.source.artistId, albumData.getValue(it.source.albumId).artistId)
+                artistIdsOf(it)
             },
             genres = found.flatMapTo(mutableSetOf()) { it.source.genreIds },
             playlists = playlistDetails.values.filter { playlist -> playlist.items.any { it.track.id in trackIds } }
@@ -270,34 +256,123 @@ class Catalog(data: CatalogData) {
 
     class Containers(val albums: Set<Long>, val artists: Set<Long>, val genres: Set<Long>, val playlists: Set<Long>)
 
-    // Search
+    private val views = listOf(Section.MAIN, Section.CLASSICAL).associateWith { View(it) }
+
+    /** What a mode (MAIN or CLASSICAL) shows. */
+    fun view(mode: Section): View = views.getValue(mode)
+
+    /** Albums on trial, the last added first. They are in no listing, whatever the mode. */
+    val trial: List<AlbumSummary> by lazy { allAlbums(AlbumSort.RECENT).filter { it.section == Section.TRIAL } }
+
+    /**
+     * The listings and the search of a section. Artists and genres are the ones with
+     * something in it; an artist's counts and page include all of their albums anyway.
+     */
+    inner class View(private val section: Section) {
+        private val found by lazy { entries.filter { sectionOf(it) == section } }
+        private val artistIds by lazy { found.flatMapTo(mutableSetOf()) { artistIdsOf(it) } }
+        private val genreEntriesHere: Map<Long, List<Entry>> by lazy {
+            buildMap<Long, MutableList<Entry>> {
+                for (entry in found) for (genre in entry.source.genreIds) getOrPut(genre) { mutableListOf() } += entry
+            }
+        }
+
+        private val albumLists = AlbumSort.entries.associateWith { sort ->
+            lazy { allAlbums(sort).filter { it.section == section } }
+        }
+        private val artistLists = ArtistSort.entries.associateWith { sort ->
+            lazy { allArtists(sort).filter { it.id in artistIds } }
+        }
+        private val trackLists = TrackSort.entries.associateWith { sort ->
+            lazy { allTracks(sort).filter { sectionOf(entryById.getValue(it.id)) == section } }
+        }
+
+        fun albums(sort: AlbumSort): List<AlbumSummary> = albumLists.getValue(sort).value
+
+        fun artists(sort: ArtistSort): List<ArtistSummary> = artistLists.getValue(sort).value
+
+        fun tracks(sort: TrackSort): List<TrackSummary> = trackLists.getValue(sort).value
+
+        val genres: List<GenreSummary> by lazy {
+            genreRefs.mapNotNull { genre -> genreEntriesHere[genre.id]?.let { GenreSummary(genre.id, genre.name, it.size) } }
+        }
+
+        fun genre(id: Long): GenreDetail? = genres.find { it.id == id }?.let { genre ->
+            val tracks = genreEntriesHere.getValue(id)
+            val albumIds = tracks.mapTo(mutableSetOf()) { it.source.albumId }
+            val performers = tracks.mapTo(mutableSetOf()) { it.source.artistId }
+            GenreDetail(
+                id = id,
+                name = genre.name,
+                albums = albums(AlbumSort.ARTIST).filter { it.id in albumIds },
+                artists = artists(ArtistSort.NAME).filter { it.id in performers },
+                tracks = tracks.map { it.track },
+            )
+        }
+
+        private val searchable by lazy {
+            // Albums on trial are found in both modes.
+            fun isFound(entry: Entry) = sectionOf(entry).let { it == section || it == Section.TRIAL }
+            val artistIds = this@Catalog.entries.filter(::isFound).flatMapTo(mutableSetOf()) { artistIdsOf(it) }
+            Index(
+                artists = allArtists(ArtistSort.NAME).filter { it.id in artistIds }.map { Searchable(it, it.name) },
+                albums = allAlbums(AlbumSort.TITLE).filter { it.section == section || it.section == Section.TRIAL }
+                    .map { Searchable(it, it.title) },
+                tracks = allTracks(TrackSort.TITLE).filter { isFound(entryById.getValue(it.id)) }
+                    .map { Searchable(it, it.title) },
+                genres = genres.map { Searchable(it, it.name) },
+                playlists = playlists.map { Searchable(it, it.name) },
+            )
+        }
+
+        /**
+         * Each kind by its own name, which has to have every word of the query, as the start of
+         * one of its words. First the ones that are the query, then the ones that start with it.
+         */
+        fun search(query: String, limit: Int): SearchResults {
+            val words = searchWords(query).map { " $it" }
+            if (words.isEmpty()) return SearchResults(emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
+            return with(searchable) {
+                SearchResults(
+                    artists.matching(words, limit),
+                    albums.matching(words, limit),
+                    tracks.matching(words, limit),
+                    genres.matching(words, limit),
+                    playlists.matching(words, limit),
+                )
+            }
+        }
+
+        internal fun prepare() {
+            AlbumSort.entries.forEach(::albums)
+            ArtistSort.entries.forEach(::artists)
+            TrackSort.entries.forEach(::tracks)
+            searchable
+        }
+    }
+
+    private fun sectionOf(entry: Entry) = albumData.getValue(entry.source.albumId).section
+
+    /** The performer and the album artist. */
+    private fun artistIdsOf(entry: Entry) =
+        listOf(entry.source.artistId, albumData.getValue(entry.source.albumId).artistId)
 
     private class Searchable<T>(val item: T, name: String) {
         /** " the dark side": every word after a space, so a prefix of a word is " " + prefix. */
         val words = searchWords(name).joinToString("") { " $it" }
     }
 
-    private val searchable by lazy {
-        object {
-            val artists = artists(ArtistSort.NAME).map { Searchable(it, it.name) }
-            val albums = albums(AlbumSort.TITLE).map { Searchable(it, it.title) }
-            val tracks = tracks(TrackSort.TITLE).map { Searchable(it, it.title) }
-            val genres = this@Catalog.genres.map { Searchable(it, it.name) }
-            val playlists = this@Catalog.playlists.map { Searchable(it, it.name) }
-        }
-    }
+    private class Index(
+        val artists: List<Searchable<ArtistSummary>>,
+        val albums: List<Searchable<AlbumSummary>>,
+        val tracks: List<Searchable<TrackSummary>>,
+        val genres: List<Searchable<GenreSummary>>,
+        val playlists: List<Searchable<PlaylistSummary>>,
+    )
 
-    /**
-     * Each kind by its own name, which has to have every word of the query, as the start of
-     * one of its words. First the ones that are the query, then the ones that start with it.
-     */
-    fun search(query: String, limit: Int): SearchResults {
-        val words = searchWords(query).map { " $it" }
-        if (words.isEmpty()) return SearchResults(emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
+    private fun <T> List<Searchable<T>>.matching(words: List<String>, limit: Int): List<T> {
         val phrase = words.joinToString("")
-
-        fun <T> find(list: List<Searchable<T>>): List<T> = list
-            .filter { candidate -> words.all { it in candidate.words } }
+        return filter { candidate -> words.all { it in candidate.words } }
             // Stable: ties stay in alphabetical order.
             .sortedBy {
                 when {
@@ -309,18 +384,12 @@ class Catalog(data: CatalogData) {
             }
             .take(limit)
             .map { it.item }
-
-        return with(searchable) {
-            SearchResults(find(artists), find(albums), find(tracks), find(genres), find(playlists))
-        }
     }
 
     /** Computes what is kept for later, so no screen has to wait for it. */
     fun prepare() {
-        AlbumSort.entries.forEach(::albums)
-        ArtistSort.entries.forEach(::artists)
-        TrackSort.entries.forEach(::tracks)
-        searchable
+        for (view in views.values) view.prepare()
+        trial
     }
 }
 

@@ -137,6 +137,8 @@ export interface PlaylistDetail extends PlaylistSummary {
  */
 export interface Catalog {
   libraryId: string;
+  /** Sections with a folder in the server: albums can only be moved to these. */
+  sections: Section[];
   artists: Ref[];
   albums: CatalogAlbum[];
   tracks: CatalogTrack[];

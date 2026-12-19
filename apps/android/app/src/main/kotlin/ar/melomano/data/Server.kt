@@ -75,23 +75,45 @@ fun createHttpClient(interceptor: Interceptor): OkHttpClient = OkHttpClient.Buil
     .addInterceptor(interceptor)
     .build()
 
-/** `timeoutSeconds` limits each whole request, e.g. to find out quickly if the server is there. */
-fun createApi(server: String, client: OkHttpClient, timeoutSeconds: Long? = null): MelomanoApi =
+/**
+ * `timeoutSeconds` limits each whole request, e.g. to find out quickly if the server is there.
+ * `answerSeconds` is how long to wait for an answer, instead of the usual 10 seconds.
+ */
+fun createApi(
+    server: String,
+    client: OkHttpClient,
+    timeoutSeconds: Long? = null,
+    answerSeconds: Long? = null,
+): MelomanoApi =
     Retrofit.Builder()
         .baseUrl("$server/")
         .client(
-            if (timeoutSeconds == null) client
-            else client.newBuilder().callTimeout(timeoutSeconds, TimeUnit.SECONDS).build(),
+            client.newBuilder()
+                .apply { timeoutSeconds?.let { callTimeout(it, TimeUnit.SECONDS) } }
+                .apply { answerSeconds?.let { readTimeout(it, TimeUnit.SECONDS) } }
+                .build(),
         )
         .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
         .build()
         .create(MelomanoApi::class.java)
 
-/** A message for the user: the server's own message, or a connection problem. */
+/** Problems of moving or deleting an album that the user can do something about. */
+private val MESSAGES = mapOf(
+    "album_exists" to "Ese disco ya está ahí",
+    "destination_exists" to "Ya hay una carpeta con ese nombre en el destino",
+    "disk_full" to "No hay espacio en el disco de destino",
+    "files_unavailable" to "No se encuentran los archivos del disco. Probá actualizar la biblioteca desde la web",
+    "not_writable" to "El server no tiene permiso para modificar la carpeta de música",
+    "scan_in_progress" to "Se está actualizando la biblioteca. Probá cuando termine",
+    "section_not_configured" to "Falta configurar esa carpeta en el server",
+)
+
+/** A message for the user: what the server answered, or a connection problem. */
 fun errorMessage(error: Throwable): String = when (error) {
     is HttpException -> {
         val body = error.response()?.errorBody()?.string()
-        body?.let { runCatching { json.decodeFromString<ApiErrorBody>(it).error.message }.getOrNull() }
+        body?.let { runCatching { json.decodeFromString<ApiErrorBody>(it).error }.getOrNull() }
+            ?.let { MESSAGES[it.code] ?: it.message }
             ?: "Error del server (${error.code()})"
     }
     is IOException -> "No se pudo conectar con el server"

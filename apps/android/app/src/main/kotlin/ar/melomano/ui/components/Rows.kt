@@ -36,6 +36,7 @@ import ar.melomano.data.AlbumSummary
 import ar.melomano.data.ArtistSummary
 import ar.melomano.data.GenreSummary
 import ar.melomano.data.PlaylistSummary
+import ar.melomano.data.Section
 import ar.melomano.data.TrackSummary
 import ar.melomano.data.artworkUrl
 import ar.melomano.ui.LocalActions
@@ -45,6 +46,7 @@ import ar.melomano.ui.LocalTrackDownloads
 import ar.melomano.offline.TrackDownload
 import ar.melomano.ui.albums
 import ar.melomano.ui.formatDuration
+import ar.melomano.ui.label
 import ar.melomano.ui.formatLength
 import ar.melomano.ui.songs
 import coil3.compose.AsyncImage
@@ -151,7 +153,7 @@ fun AlbumRow(album: AlbumSummary, onClick: () -> Unit) {
         headlineContent = { Text(album.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             Text(
-                listOfNotNull(album.artist.name, album.year?.toString()).joinToString(" · "),
+                listOfNotNull(album.trialLabel(), album.artist.name, album.year?.toString()).joinToString(" · "),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -159,9 +161,18 @@ fun AlbumRow(album: AlbumSummary, onClick: () -> Unit) {
     )
 }
 
-/** An album in a grid or a horizontal row. */
+private fun AlbumSummary.trialLabel() = if (section == Section.TRIAL) section.label else null
+
+/** An album in a grid or a horizontal row. With `onMore` it has a "⋯" button. */
 @Composable
-fun AlbumCard(album: AlbumSummary, onClick: () -> Unit, modifier: Modifier = Modifier, showArtist: Boolean = true) {
+fun AlbumCard(
+    album: AlbumSummary,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    showArtist: Boolean = true,
+    showTrial: Boolean = true,
+    onMore: (() -> Unit)? = null,
+) {
     Column(
         modifier
             .dimmedUnless(LocalAvailability.current.album(album.id))
@@ -181,14 +192,22 @@ fun AlbumCard(album: AlbumSummary, onClick: () -> Unit, modifier: Modifier = Mod
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        val details = if (showArtist) listOfNotNull(album.artist.name, album.year?.toString()) else listOfNotNull(album.year?.toString())
-        Text(
-            details.joinToString(" · "),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        val details = listOfNotNull(
+            album.trialLabel().takeIf { showTrial },
+            album.artist.name.takeIf { showArtist },
+            album.year?.toString(),
         )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                details.joinToString(" · "),
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (onMore != null) AppIcon(R.drawable.ic_more, "Más acciones para ${album.title}", onMore)
+        }
     }
 }
 

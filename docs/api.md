@@ -176,6 +176,7 @@ Los artistas, álbumes y tracks de un género se obtienen con el filtro `genreId
 
 ```jsonc
 { "libraryId": "3f2a…",
+  "sections": ["main", "classical"],                           // las que tienen carpeta
   "artists": [ { "id": 4, "name": "Pink Floyd" } ],            // por nombre
   "albums": [ { "id": 3, "title": "…", "section": "main", "artistId": 4, "year": 1973, "coverId": null } ],  // por título
   "tracks": [ { "id": 5, "title": "Money", "artistId": 4, "albumId": 3, "discNumber": 1, "trackNumber": 6,

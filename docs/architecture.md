@@ -144,19 +144,20 @@ apps/web/src/
 
 ## Android
 
-Ver [decisions/0010-android.md](decisions/0010-android.md) , [decisions/0011-android-offline.md](decisions/0011-android-offline.md) y [decisions/0013-android-catalogo-local.md](decisions/0013-android-catalogo-local.md). Es un proyecto Gradle propio, fuera de los npm workspaces.
+Ver [decisions/0010-android.md](decisions/0010-android.md) , [decisions/0011-android-offline.md](decisions/0011-android-offline.md) , [decisions/0013-android-catalogo-local.md](decisions/0013-android-catalogo-local.md) y [decisions/0014-android-secciones.md](decisions/0014-android-secciones.md). Es un proyecto Gradle propio, fuera de los npm workspaces.
 
 ```text
 apps/android/app/src/main/kotlin/ar/melomano/
 ├── MelomanoApp.kt       # Application: configuración, cliente de la API, catálogo y descargas
 ├── MainActivity.kt      # Compose; conecta el reproductor mientras está visible
 ├── data/                # Catalog.kt (la biblioteca en memoria: listados, órdenes, búsqueda), CatalogStore.kt (archivo y
-│                        # sincronización), Models.kt, MelomanoApi.kt (Retrofit), Server.kt (dirección, URLs, errores)
+│                        # sincronización), ModeSetting.kt (Discos o Clásica), Models.kt, MelomanoApi.kt (Retrofit), Server.kt (dirección, URLs, errores)
 ├── offline/             # OfflineDb.kt (Room), Downloads.kt (colecciones, DownloadManager, cache, portadas),
 │                        # DownloadsService.kt (servicio en primer plano mientras descarga)
 ├── player/              # PlaybackService.kt (MediaSessionService + ExoPlayer), PlayerConnection.kt (MediaController),
 │                        # TrackItems.kt (track ↔ MediaItem), QueueStore.kt (cola guardada)
-└── ui/                  # App.kt (pestañas, NavHost), Navigation.kt (rutas, acciones compartidas), Availability.kt (qué se puede reproducir)
+└── ui/                  # App.kt (pestañas, NavHost), Navigation.kt (rutas, acciones compartidas), Availability.kt (qué se puede reproducir),
+    │                    # AlbumActions.kt (mover y borrar discos)
     ├── components/      # filas, portadas, estados, bottom sheets y diálogos
     └── library/ detail/ search/ playlists/ player/ settings/   # pantallas
 ```

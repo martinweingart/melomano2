@@ -1,4 +1,5 @@
 import type { Catalog, CatalogAlbum, CatalogPlaylist, CatalogTrack, Ref } from "../../api-types.js";
+import type { Config } from "../../config.js";
 import type { Db } from "../../db/connection.js";
 import { ALBUM_LIST_SQL, createLibraryQueries, TRACK_LIST_ORDER } from "../library/queries.js";
 import { createPlaylistRepository } from "../playlists/repository.js";
@@ -6,7 +7,8 @@ import { createPlaylistRepository } from "../playlists/repository.js";
 type TrackRow = Omit<CatalogTrack, "genreIds">;
 
 /** The whole library in one object, for clients that keep a copy (decision 0013). */
-export function createCatalogQueries(db: Db) {
+export function createCatalogQueries(db: Db, config: Config) {
+  const sections = [...new Set(config.musicRoots.map((root) => root.section))];
   const library = createLibraryQueries(db);
   const playlists = createPlaylistRepository(db);
 
@@ -46,6 +48,7 @@ export function createCatalogQueries(db: Db) {
     }
     return {
       libraryId: stmt.libraryId.get() as string,
+      sections,
       artists: stmt.artists.all(),
       albums: stmt.albums.all(),
       tracks: stmt.tracks

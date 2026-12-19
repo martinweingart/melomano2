@@ -3,6 +3,7 @@ package ar.melomano
 import android.app.Application
 import ar.melomano.data.CatalogStore
 import ar.melomano.data.MelomanoApi
+import ar.melomano.data.ModeSetting
 import ar.melomano.data.ServerSettings
 import ar.melomano.data.ServerStatus
 import ar.melomano.data.createApi
@@ -30,11 +31,15 @@ class MelomanoApp : Application(), SingletonImageLoader.Factory {
     lateinit var catalog: CatalogStore
         private set
 
+    lateinit var mode: ModeSetting
+        private set
+
     private var api: Pair<String, MelomanoApi>? = null
 
     override fun onCreate() {
         super.onCreate()
         settings = ServerSettings(this)
+        mode = ModeSetting(this)
         status = ServerStatus(this, settings) {
             createApi(checkNotNull(settings.url.value), http, timeoutSeconds = 3).health()
         }
@@ -48,6 +53,10 @@ class MelomanoApp : Application(), SingletonImageLoader.Factory {
         ImageLoader.Builder(context)
             .components { add(OkHttpNetworkFetcherFactory(callFactory = { http })) }
             .build()
+
+    /** For changes that move files, which take long between disks: it waits 10 minutes. */
+    fun slowApi(): MelomanoApi =
+        createApi(checkNotNull(settings.url.value) { "No server configured" }, http, answerSeconds = 600)
 
     /** The API of the configured server, created again if the address changed. */
     fun api(): MelomanoApi {

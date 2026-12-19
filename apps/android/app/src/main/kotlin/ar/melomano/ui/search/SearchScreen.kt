@@ -27,6 +27,8 @@ import ar.melomano.R
 import ar.melomano.data.SearchResults
 import ar.melomano.ui.LocalActions
 import ar.melomano.ui.LocalCatalog
+import ar.melomano.ui.LocalMode
+import ar.melomano.ui.label
 import ar.melomano.ui.components.AlbumRow
 import ar.melomano.ui.components.AppIcon
 import ar.melomano.ui.components.ArtistRow
@@ -46,11 +48,12 @@ private const val LIMIT = 20
 fun SearchScreen() {
     val actions = LocalActions.current
     val catalog = LocalCatalog.current
+    val mode = LocalMode.current
     var query by rememberSaveable { mutableStateOf("") }
     // Kept while the next ones are found, so the list does not blink while typing.
     var results by remember { mutableStateOf<SearchResults?>(null) }
-    LaunchedEffect(catalog, query) {
-        results = if (query.isBlank()) null else withContext(Dispatchers.Default) { catalog.search(query, LIMIT) }
+    LaunchedEffect(catalog, mode, query) {
+        results = if (query.isBlank()) null else withContext(Dispatchers.Default) { catalog.view(mode).search(query, LIMIT) }
     }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocus() }
@@ -60,7 +63,7 @@ fun SearchScreen() {
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Artistas, álbumes, canciones…") },
+                placeholder = { Text(if (catalog.hasClassical) "Buscar en ${mode.label}…" else "Artistas, álbumes, canciones…") },
                 leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
                 trailingIcon = {
                     if (query.isNotEmpty()) AppIcon(R.drawable.ic_close, "Borrar") { query = "" }

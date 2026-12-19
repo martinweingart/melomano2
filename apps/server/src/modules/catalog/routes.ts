@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { promisify } from "node:util";
 import { gzip } from "node:zlib";
 import type { FastifyInstance } from "fastify";
+import type { Config } from "../../config.js";
 import type { Db } from "../../db/connection.js";
 import { createCatalogQueries } from "./queries.js";
 
@@ -14,8 +15,8 @@ interface Built {
   gzipped: Promise<Buffer>;
 }
 
-export function registerCatalogRoutes(app: FastifyInstance, db: Db) {
-  const getCatalog = createCatalogQueries(db);
+export function registerCatalogRoutes(app: FastifyInstance, db: Db, config: Config) {
+  const getCatalog = createCatalogQueries(db, config);
   const ownChanges = db.prepare<[], number>("SELECT total_changes()").pluck();
   let last: Built | undefined;
 

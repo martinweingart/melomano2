@@ -1,10 +1,19 @@
 package ar.melomano.data
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 // What the screens show, taken from the Catalog, and the few requests and responses of the
 // REST API besides it (see docs/api.md and apps/server/src/api-types.ts). TrackSummary is
 // also saved with the queue.
+
+/** Parts of the library, by folder in the server: the catalog, classical music and albums on trial. */
+@Serializable
+enum class Section {
+    @SerialName("main") MAIN,
+    @SerialName("classical") CLASSICAL,
+    @SerialName("trial") TRIAL,
+}
 
 @Serializable
 data class Ref(val id: Long, val name: String)
@@ -29,6 +38,7 @@ data class ArtistDetail(
 data class AlbumSummary(
     val id: Long,
     val title: String,
+    val section: Section,
     val artist: Ref,
     val year: Int?,
     val trackCount: Int,
@@ -39,6 +49,7 @@ data class AlbumSummary(
 data class AlbumDetail(
     val id: Long,
     val title: String,
+    val section: Section,
     val artist: Ref,
     val year: Int?,
     val trackCount: Int,
@@ -106,6 +117,10 @@ data class CreatedPlaylist(val id: Long, val name: String)
 
 @Serializable
 data class NewPlaylist(val name: String)
+
+/** Where to move an album: MAIN or CLASSICAL. */
+@Serializable
+data class MoveAlbum(val section: Section)
 
 /** Either `trackIds` or `albumId`. */
 @Serializable

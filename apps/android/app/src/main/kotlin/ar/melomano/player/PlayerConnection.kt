@@ -131,6 +131,14 @@ class PlayerConnection(context: Context, private val server: () -> String?, priv
 
     fun remove(index: Int) = withController { c -> c.removeMediaItem(index) }
 
+    /** Takes every track of an album out of the queue (it was deleted). */
+    fun removeAlbum(albumId: Long) = withController { c ->
+        // From the end, so the indexes of the ones left do not change.
+        for (i in c.mediaItemCount - 1 downTo 0) {
+            if (TrackItems.track(c.getMediaItemAt(i))?.album?.id == albumId) c.removeMediaItem(i)
+        }
+    }
+
     fun clear() = withController { c ->
         c.stop()
         c.clearMediaItems()

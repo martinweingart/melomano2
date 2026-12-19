@@ -2,7 +2,7 @@
 
 Servidor self-hosted para gestionar y reproducir una biblioteca de música local, con cliente web y app Android (con reproducción offline).
 
-> Estado: **Milestone 11**. Cliente web y app Android para navegar, buscar y reproducir la biblioteca, con cola persistente, modos de repetición y playlists. Desde la web se separa la música clásica, se prueban discos nuevos y se borran. La app Android reproduce en segundo plano, guarda el catálogo en el teléfono y descarga canciones, álbumes y playlists para escucharlos sin conexión con el server.
+> Estado: **Milestone 12**. Cliente web y app Android para navegar, buscar y reproducir la biblioteca, con cola persistente, modos de repetición y playlists. Desde las dos se separa la música clásica, se prueban discos nuevos y se borran. La app Android reproduce en segundo plano, guarda el catálogo en el teléfono y descarga canciones, álbumes y playlists para escucharlos sin conexión con el server.
 
 ## Requisitos
 
@@ -55,11 +55,11 @@ MELOMANO_TRIAL_DIRS=/musica/Prueba
 
 Después de cambiarlas hay que reiniciar el server y escanear. Los discos que ya estaban en la biblioteca conservan sus playlists y descargas.
 
-- **Clásica:** si está configurada, la web muestra un selector Discos / Clásica.
+- **Clásica:** si está configurada, la web y la app muestran un selector Discos / Clásica.
 - **En prueba:** los discos de esa carpeta aparecen arriba de Álbumes. "Conservar en…" mueve sus archivos a la carpeta elegida.
 - **Borrar:** los archivos van a `.melomano-trash`, dentro de su carpeta de música, y se eliminan a los 30 días. Para recuperarlos antes, moverlos a mano y escanear.
 
-El usuario que corre el server necesita permiso de escritura en esas carpetas. Conviene mover los discos desde la web: movidos a mano, salen de las playlists.
+El usuario que corre el server necesita permiso de escritura en esas carpetas. Conviene mover los discos desde la web o la app: movidos a mano, salen de las playlists.
 
 ## API
 
@@ -178,7 +178,7 @@ docs/            arquitectura y registro de decisiones
 - [x] M9: Android offline (descargas de canciones, álbumes y playlists)
 - [x] M10: server y web: secciones (clásica y discos en prueba), mover y borrar discos
 - [x] M11: Android: catálogo completo en el teléfono y una sola UI con y sin conexión
-- [ ] M12: Android: secciones, mover y borrar discos
+- [x] M12: Android: secciones, mover y borrar discos
 
 Ver [docs/architecture.md](docs/architecture.md).
 

@@ -43,6 +43,7 @@ import ar.melomano.data.addTracks
 import ar.melomano.data.errorMessage
 import ar.melomano.ui.ActionSheet
 import ar.melomano.ui.AddTarget
+import ar.melomano.ui.Confirmation
 import ar.melomano.ui.LocalActions
 import ar.melomano.ui.LocalCatalog
 import ar.melomano.ui.NewPlaylistRequest
@@ -56,6 +57,7 @@ fun OverlayHost() {
     val overlays = LocalActions.current.overlays
     overlays.actions?.let { ActionsSheet(it) { overlays.actions = null } }
     overlays.addTo?.let { AddToPlaylistSheet(it) { overlays.addTo = null } }
+    overlays.confirm?.let { ConfirmDialog(it) { overlays.confirm = null } }
     overlays.newPlaylist?.let { NewPlaylistDialog(it) { overlays.newPlaylist = null } }
 }
 
@@ -93,6 +95,22 @@ private fun ActionsSheet(sheet: ActionSheet, onDismiss: () -> Unit) {
             }
         }
     }
+}
+
+@Composable
+private fun ConfirmDialog(request: Confirmation, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(request.title) },
+        text = { Text(request.text) },
+        confirmButton = {
+            TextButton(onClick = {
+                onDismiss()
+                request.onConfirm()
+            }) { Text(request.button, color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
 }
 
 private suspend fun MelomanoApi.add(playlistId: Long, target: AddTarget) {

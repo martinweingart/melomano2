@@ -1,17 +1,26 @@
 package ar.melomano.ui.detail
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import ar.melomano.data.AlbumDetail
+import ar.melomano.data.Catalog
+import ar.melomano.data.Section
 import ar.melomano.offline.Kind
 import ar.melomano.ui.ActionSheet
 import ar.melomano.ui.AddTarget
@@ -26,6 +35,7 @@ import ar.melomano.ui.components.Screen
 import ar.melomano.ui.components.SectionTitle
 import ar.melomano.ui.components.TrackRow
 import ar.melomano.ui.formatLength
+import ar.melomano.ui.label
 import ar.melomano.ui.songs
 
 @Composable
@@ -43,7 +53,7 @@ fun AlbumScreen(id: Long) {
         Column(Modifier.padding(top = padding.calculateTopPadding()).fillMaxSize()) {
             DetailHeader(
                 title = album.title,
-                details = listOfNotNull(album.year?.toString(), songs(album.trackCount), formatLength(album.durationMs))
+                details = listOfNotNull(album.section.label.takeIf { album.section == Section.TRIAL }, album.year?.toString(), songs(album.trackCount), formatLength(album.durationMs))
                     .joinToString(" · "),
                 coverId = album.coverId,
                 showCover = true,
@@ -53,9 +63,10 @@ fun AlbumScreen(id: Long) {
             PlayButtons(
                 onPlay = { actions.play(album.tracks) },
                 enabled = LocalAvailability.current.any(album.tracks),
-                onMore = { actions.albumMenu(album) },
+                onMore = { actions.albumMenu(catalog, album) },
             )
             if (downloaded) DownloadProgress(album.tracks.map { it.id })
+            if (album.section == Section.TRIAL) TrialActions(catalog, album)
             HorizontalDivider()
             LazyColumn(contentPadding = PaddingValues(bottom = padding.calculateBottomPadding())) {
                 album.tracks.forEachIndexed { i, track ->
@@ -77,7 +88,25 @@ fun AlbumScreen(id: Long) {
     }
 }
 
-private fun UiActions.albumMenu(album: AlbumDetail) {
+/** What to do with an album on trial. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TrialActions(catalog: Catalog, album: AlbumDetail) {
+    val albums = LocalActions.current.albums
+    FlowRow(
+        Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        for (to in albums.destinations(catalog, album.section)) {
+            FilledTonalButton(onClick = { albums.move(album.id, album.title, to) }) {
+                Text(albums.moveLabel(album.section, to))
+            }
+        }
+        OutlinedButton(onClick = { albums.confirmDelete(album.id, album.title, album.artist.name) }) { Text("Borrar") }
+    }
+}
+
+private fun UiActions.albumMenu(catalog: Catalog, album: AlbumDetail) {
     overlays.actions = ActionSheet(
         title = album.title,
         subtitle = album.artist.name,
@@ -87,6 +116,6 @@ private fun UiActions.albumMenu(album: AlbumDetail) {
             addToPlaylistAction(AddTarget.Album(album.id)),
             downloadAction(Kind.ALBUM, album.id) { download(album) },
             MenuAction("Ir al artista") { nav.artist(album.artist.id) },
-        ),
+        ) + albums.menu(catalog, album.id, album.title, album.artist.name, album.section),
     )
 }

@@ -6,9 +6,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
+import androidx.navigation.toRoute
 import ar.melomano.MelomanoApp
 import ar.melomano.data.Catalog
+import ar.melomano.data.Section
 import ar.melomano.data.ServerStatus
 import ar.melomano.data.TrackSummary
 import ar.melomano.data.errorMessage
@@ -41,12 +44,21 @@ class Navigator(private val nav: NavHostController) {
     fun queue() = nav.navigate(QueueRoute) { launchSingleTop = true }
     fun settings() = nav.navigate(SettingsRoute) { launchSingleTop = true }
     fun back() = nav.popBackStack()
+
+    /** Goes back if the page of this album is the one open. */
+    fun leaveAlbum(id: Long) {
+        val entry = nav.currentBackStackEntry ?: return
+        if (entry.destination.hasRoute<AlbumRoute>() && entry.toRoute<AlbumRoute>().id == id) back()
+    }
 }
 
 data class MenuAction(val label: String, val onClick: () -> Unit)
 
 /** A bottom sheet with actions, e.g. the "⋯" menu of a track. */
 data class ActionSheet(val title: String, val subtitle: String?, val actions: List<MenuAction>)
+
+/** A question before doing something that is hard to undo. */
+data class Confirmation(val title: String, val text: String, val button: String, val onConfirm: () -> Unit)
 
 /** What "Agregar a playlist" adds. */
 sealed interface AddTarget {
@@ -58,6 +70,7 @@ sealed interface AddTarget {
 class Overlays {
     var actions by mutableStateOf<ActionSheet?>(null)
     var addTo by mutableStateOf<AddTarget?>(null)
+    var confirm by mutableStateOf<Confirmation?>(null)
 
     /** The new playlist dialog, which can also add tracks to the new playlist. */
     var newPlaylist by mutableStateOf<NewPlaylistRequest?>(null)
@@ -76,7 +89,10 @@ class UiActions(
     val notify: (String) -> Unit,
     /** Outlives the screens and sheets, for requests that end after they close. */
     val scope: CoroutineScope,
+    app: MelomanoApp,
 ) {
+    val albums = AlbumActions(app, this)
+
     /** The "⋯" menu of a track; `extra` are actions of the list it is in. */
     fun trackMenu(track: TrackSummary, extra: List<MenuAction> = emptyList()) {
         overlays.actions = ActionSheet(
@@ -175,6 +191,9 @@ class UiActions(
 val Context.app get() = applicationContext as MelomanoApp
 
 val LocalActions = staticCompositionLocalOf<UiActions> { error("No UiActions") }
+
+/** The part of the library being browsed, MAIN or CLASSICAL (see ModeSetting). */
+val LocalMode = compositionLocalOf { Section.MAIN }
 
 /** The library every screen reads. */
 val LocalCatalog = staticCompositionLocalOf<Catalog> { error("No Catalog") }

@@ -186,6 +186,7 @@ private fun Screens(player: PlayerConnection, server: String, catalog: Catalog, 
             overlays,
             { scope.launch { snackbar.showSnackbar(it) } },
             scope,
+            app,
         )
     }
     val trackDownloads by app.downloads.tracks.collectAsState()

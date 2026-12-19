@@ -11,12 +11,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import ar.melomano.ui.LocalActions
 import ar.melomano.ui.LocalAvailability
 import ar.melomano.ui.LocalCatalog
+import ar.melomano.ui.LocalMode
 import ar.melomano.ui.albums
 import ar.melomano.ui.components.AlbumRow
 import ar.melomano.ui.components.ArtistRow
@@ -33,7 +35,10 @@ fun GenreScreen(id: Long) {
     val actions = LocalActions.current
     val nav = actions.nav
     val catalog = LocalCatalog.current
-    val genre = remember(catalog, id) { catalog.genre(id) }
+    // The mode it was opened in: the genre may not be in the other one.
+    val current = LocalMode.current
+    val mode by rememberSaveable { mutableStateOf(current) }
+    val genre = remember(catalog, id) { catalog.view(mode).genre(id) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
 
     Screen(title = genre?.name.orEmpty(), onBack = nav::back) { padding ->
