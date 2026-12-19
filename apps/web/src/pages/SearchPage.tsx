@@ -6,15 +6,19 @@ import { ArtistList } from "../components/ArtistList";
 import { PlaylistGrid } from "../components/PlaylistGrid";
 import { Empty, ErrorMessage, Loading } from "../components/states";
 import { TrackList } from "../components/TrackList";
+import { useMode } from "../lib/mode";
 import { useDebounced } from "../lib/useDebounced";
 import { GenreChips } from "./GenresPage";
 
 export function SearchPage() {
   const [params] = useSearchParams();
   const q = useDebounced(params.get("q") ?? "", 200);
-  const search = useSearch(q);
+  const { mode } = useMode();
+  // Albums on trial are found in both modes.
+  const search = useSearch(q, `${mode},trial`);
 
-  if (q.trim() === "") return <Empty>Escribí para buscar en toda la biblioteca.</Empty>;
+  if (q.trim() === "")
+    return <Empty>Escribí para buscar artistas, álbumes, canciones, géneros y playlists.</Empty>;
   if (search.isPending) return <Loading />;
   if (search.isError) return <ErrorMessage error={search.error} />;
   const { artists, albums, tracks, genres, playlists } = search.data;

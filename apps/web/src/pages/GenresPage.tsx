@@ -3,10 +3,12 @@ import { useGenres } from "../api/queries";
 import { PageHeader } from "../components/PageHeader";
 import { ErrorMessage, Loading } from "../components/states";
 import { plural } from "../lib/format";
+import { useMode } from "../lib/mode";
 import { LibraryEmpty } from "./AlbumsPage";
 
 export function GenresPage() {
-  const genres = useGenres();
+  const { mode } = useMode();
+  const genres = useGenres(mode);
   return (
     <>
       <PageHeader

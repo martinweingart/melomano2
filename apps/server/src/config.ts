@@ -1,4 +1,5 @@
 import { delimiter, resolve } from "node:path";
+import type { MusicRoot } from "./modules/library/roots.js";
 
 export const LOG_LEVELS = ["fatal", "error", "warn", "info", "debug", "trace", "silent"] as const;
 export type LogLevel = (typeof LOG_LEVELS)[number];
@@ -9,8 +10,8 @@ export interface Config {
   /** Absolute path where the database and derived files (artwork) are stored. */
   dataDir: string;
   logLevel: LogLevel;
-  /** Absolute paths of the folders to scan for music. */
-  musicDirs: string[];
+  /** Folders to scan for music, with the section of the library each one is. */
+  musicRoots: MusicRoot[];
 }
 
 export class ConfigError extends Error {}
@@ -37,21 +38,30 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     );
   }
 
-  const musicDirs = [
-    ...new Set(
-      (env.MELOMANO_MUSIC_DIRS ?? "")
-        .split(delimiter)
-        .map((dir) => dir.trim())
-        .filter((dir) => dir !== "")
-        .map((dir) => resolve(dir)),
-    ),
+  const musicRoots: MusicRoot[] = [
+    ...parseDirs(env.MELOMANO_MUSIC_DIRS).map((dir) => ({ dir, section: "main" as const })),
+    ...parseDirs(env.MELOMANO_CLASSICAL_DIRS).map((dir) => ({
+      dir,
+      section: "classical" as const,
+    })),
+    ...parseDirs(env.MELOMANO_TRIAL_DIRS).map((dir) => ({ dir, section: "trial" as const })),
   ];
+  const repeated = musicRoots.find(({ dir }, i) => musicRoots.findIndex((r) => r.dir === dir) < i);
+  if (repeated) {
+    errors.push(`${repeated.dir} is in more than one of the MELOMANO_*_DIRS variables`);
+  }
 
   if (errors.length > 0) {
     throw new ConfigError(`Invalid configuration:\n  - ${errors.join("\n  - ")}`);
   }
 
-  return { host, port, dataDir, logLevel: rawLogLevel as LogLevel, musicDirs };
+  return { host, port, dataDir, logLevel: rawLogLevel as LogLevel, musicRoots };
+}
+
+/** Absolute paths of a list of folders separated by ":", without repeated ones. */
+function parseDirs(value: string | undefined): string[] {
+  const dirs = (value ?? "").split(delimiter).map((dir) => dir.trim());
+  return [...new Set(dirs.filter((dir) => dir !== "").map((dir) => resolve(dir)))];
 }
 
 function isLogLevel(value: string): value is LogLevel {

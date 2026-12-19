@@ -9,6 +9,7 @@ import type {
   GenreSummary,
   Page,
   SearchResults,
+  SectionSummary,
   TrackSort,
   TrackSummary,
 } from "@melomano/api-types";
@@ -43,16 +44,22 @@ function useDetail<T>(path: string) {
   return useQuery({ queryKey: [path], queryFn: ({ signal }) => getJson<T>(path, signal) });
 }
 
-export const useArtists = (params: { sort: ArtistSort; genreId?: number }) =>
+/** `section` in the filters: one or more sections separated by commas; omitted, all. */
+export const useArtists = (params: { sort: ArtistSort; genreId?: number; section?: string }) =>
   usePagedList<ArtistSummary>("/api/artists", params);
 
-export const useAlbums = (params: { sort: AlbumSort; artistId?: number; genreId?: number }) =>
-  usePagedList<AlbumSummary>("/api/albums", params);
+export const useAlbums = (params: {
+  sort: AlbumSort;
+  artistId?: number;
+  genreId?: number;
+  section?: string;
+}) => usePagedList<AlbumSummary>("/api/albums", params);
 
 export interface TrackFilters {
   artistId?: number;
   albumId?: number;
   genreId?: number;
+  section?: string;
 }
 
 export const useTracks = (params: { sort: TrackSort } & TrackFilters) =>
@@ -60,21 +67,30 @@ export const useTracks = (params: { sort: TrackSort } & TrackFilters) =>
 
 export const useArtist = (id: number) => useDetail<ArtistDetail>(`/api/artists/${id}`);
 export const useAlbum = (id: number) => useDetail<AlbumDetail>(`/api/albums/${id}`);
-export const useGenre = (id: number) => useDetail<GenreDetail>(`/api/genres/${id}`);
+export const useGenre = (id: number, section: string) =>
+  useDetail<GenreDetail>(withQuery(`/api/genres/${id}`, { section }));
 
-export const useGenres = () =>
+export const useSections = () =>
   useQuery({
-    queryKey: ["/api/genres"],
-    queryFn: ({ signal }) => getJson<{ items: GenreSummary[] }>("/api/genres", signal),
+    queryKey: ["/api/sections"],
+    queryFn: ({ signal }) => getJson<{ items: SectionSummary[] }>("/api/sections", signal),
     select: (data) => data.items,
   });
 
-export function useSearch(q: string) {
+export const useGenres = (section: string) =>
+  useQuery({
+    queryKey: ["/api/genres", section],
+    queryFn: ({ signal }) =>
+      getJson<{ items: GenreSummary[] }>(withQuery("/api/genres", { section }), signal),
+    select: (data) => data.items,
+  });
+
+export function useSearch(q: string, section: string) {
   const text = q.trim();
   return useQuery({
-    queryKey: ["/api/search", text],
+    queryKey: ["/api/search", text, section],
     queryFn: ({ signal }) =>
-      getJson<SearchResults>(withQuery("/api/search", { q: text, limit: 8 }), signal),
+      getJson<SearchResults>(withQuery("/api/search", { q: text, limit: 8, section }), signal),
     enabled: text !== "",
     // Keep showing the previous results while the next ones load.
     placeholderData: keepPreviousData,

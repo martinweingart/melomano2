@@ -3,7 +3,9 @@ import { useAlbums } from "../api/queries";
 import { AlbumGrid } from "../components/AlbumGrid";
 import { PageHeader, SortSelect } from "../components/PageHeader";
 import { Empty, ErrorMessage, Loading, LoadMore } from "../components/states";
+import { TrialAlbums } from "../components/TrialAlbums";
 import { plural } from "../lib/format";
+import { useMode } from "../lib/mode";
 import { useChoiceParam } from "../lib/params";
 
 const SORTS: Record<AlbumSort, string> = {
@@ -15,7 +17,8 @@ const SORTS: Record<AlbumSort, string> = {
 
 export function AlbumsPage() {
   const [sort, setSort] = useChoiceParam("sort", SORTS);
-  const albums = useAlbums({ sort });
+  const { mode } = useMode();
+  const albums = useAlbums({ sort, section: mode });
 
   return (
     <>
@@ -24,6 +27,7 @@ export function AlbumsPage() {
         subtitle={albums.total !== undefined && plural(albums.total, "álbum", "álbumes")}
         actions={<SortSelect value={sort} options={SORTS} onChange={setSort} />}
       />
+      <TrialAlbums />
       {albums.isPending ? (
         <Loading />
       ) : albums.isError ? (
@@ -41,10 +45,12 @@ export function AlbumsPage() {
 }
 
 export function LibraryEmpty() {
+  const { mode } = useMode();
   return (
     <Empty>
-      La biblioteca está vacía. Configurá <code>MELOMANO_MUSIC_DIRS</code> y ejecutá un scan (
-      <code>npm run scan</code>).
+      {mode === "classical" ? "No hay música clásica" : "La biblioteca está vacía"}. Configurá{" "}
+      <code>{mode === "classical" ? "MELOMANO_CLASSICAL_DIRS" : "MELOMANO_MUSIC_DIRS"}</code> y
+      ejecutá un scan (<code>npm run scan</code>).
     </Empty>
   );
 }

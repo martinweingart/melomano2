@@ -32,7 +32,8 @@ apps/server/src/
 │   ├── schemas.ts       # JSON Schemas comunes (id, paginación)
 │   └── web.ts           # sirve el build de la web (apps/web/dist)
 └── modules/
-    ├── library/         # normalize.ts (claves), repository.ts (escrituras), queries.ts (lecturas), routes.ts
+    ├── library/         # normalize.ts (claves), repository.ts (escrituras), queries.ts (lecturas), routes.ts,
+    │                    # roots.ts (carpetas y secciones), service.ts (mover y borrar álbumes), files.ts (archivos y papelera)
     ├── scanner/         # walk.ts, metadata.ts, scanner.ts (orquestación), lock.ts, routes.ts
     ├── search/          # queries.ts (FTS5), routes.ts
     ├── artwork/         # store.ts (archivos de portadas), routes.ts
@@ -48,10 +49,10 @@ Reglas:
 
 ## Esquema de datos
 
-Implementado en las migraciones `001_library` a `007_library_id`:
+Implementado en las migraciones `001_library` a `008_sections`:
 
 - `artists(id, name, name_key, sort_name, musicbrainz_id)`
-- `albums(id, title, title_key, artist_id → album artist, musicbrainz_id)`
+- `albums(id, title, title_key, artist_id → album artist, section, musicbrainz_id)`: `section` es `main`, `classical` o `trial`, según la carpeta, y es parte de su identidad (ver [decisions/0012-secciones-prueba-y-borrado.md](decisions/0012-secciones-prueba-y-borrado.md))
 - `tracks(id, path UNIQUE, file_size, file_mtime_ms, title, artist_id, album_id, track_number, disc_number, year, duration_ms, codec, container, bitrate, sample_rate, musicbrainz_id, cover_hash, last_seen_scan, created_at, updated_at)`
 - `genres(id, name, name_key UNIQUE)` y `track_genres(track_id, genre_id)`
 - `scans(id, started_at, finished_at, status, stats JSON)`
@@ -63,7 +64,7 @@ Artistas, álbumes y tracks tienen además `sort_key`: el nombre (o el sort name
 
 Los índices de búsqueda `artists_fts`, `albums_fts`, `tracks_fts`, `genres_fts` y `playlists_fts` son tablas FTS5 que mantienen los triggers (ver Búsqueda).
 
-Las fechas son epoch en milisegundos. El año y la portada de un álbum no se guardan: se derivan de sus tracks. La unicidad de artistas y álbumes usa índices parciales: el MBID es único si existe y, entre las filas sin MBID, la clave normalizada es única.
+Las fechas son epoch en milisegundos. El año y la portada de un álbum no se guardan: se derivan de sus tracks. La unicidad de artistas y álbumes (estos, dentro de su sección) usa índices parciales: el MBID es único si existe y, entre las filas sin MBID, la clave normalizada es única.
 
 
 **Identidad:** artistas y álbumes se identifican por MusicBrainz ID si el archivo lo trae y, si no, por nombre o título normalizado. Ver [decisions/0002-identidad-y-bajas.md](decisions/0002-identidad-y-bajas.md).
@@ -74,14 +75,14 @@ Las fechas son epoch en milisegundos. El año y la portada de un álbum no se gu
 
 Se ejecuta con `npm run scan` (o `node dist/cli.js scan`). Ver [decisions/0003-scanner.md](decisions/0003-scanner.md).
 
-1. Recorre `MELOMANO_MUSIC_DIRS` filtrando por extensión (mp3, flac, m4a, mp4, aac, ogg, oga, opus, wav). Ignora archivos y carpetas ocultos y no sigue enlaces simbólicos.
+1. Recorre las carpetas de cada sección (`MELOMANO_MUSIC_DIRS`, `MELOMANO_CLASSICAL_DIRS` y `MELOMANO_TRIAL_DIRS`) filtrando por extensión (mp3, flac, m4a, mp4, aac, ogg, oga, opus, wav). Ignora archivos y carpetas ocultos y no sigue enlaces simbólicos.
 2. Si `path + size + mtime` no cambió, no se vuelve a parsear el archivo; solo se marca como visto.
 3. Si el archivo es nuevo o cambió, se parsea con `music-metadata` (4 archivos en paralelo) y se escribe en transacciones de 500. Un track modificado conserva su id.
 4. Los tracks no vistos se eliminan, **salvo los que están bajo una carpeta que no se pudo leer** (raíz inexistente, disco desmontado, permisos). Los tracks de una carpeta quitada de la configuración sí se eliminan.
 5. Se limpian los álbumes, artistas y géneros que quedaron huérfanos.
 6. Cada ejecución queda registrada en `scans` con su estado y estadísticas.
 
-**Bloqueo:** el CLI y la API comparten `DATA_DIR/scan.lock`, un archivo con el PID del proceso que está escaneando. Si ese proceso ya no existe, el bloqueo se considera abandonado y se reemplaza. Además, el borrado solo elimina tracks vistos por scans anteriores al actual, nunca por uno más nuevo.
+**Bloqueo:** el CLI y la API (también al mover o borrar un álbum) comparten `DATA_DIR/scan.lock`, un archivo con el PID del proceso que está escaneando. Si ese proceso ya no existe, el bloqueo se considera abandonado y se reemplaza. Además, el borrado solo elimina tracks vistos por scans anteriores al actual, nunca por uno más nuevo.
 
 ## API
 
@@ -126,12 +127,12 @@ apps/web/src/
 ├── main.tsx             # rutas, QueryClient, ToastProvider y PlayerProvider
 ├── index.css            # Tailwind y colores del tema (claro/oscuro según el sistema)
 ├── api/                 # client.ts (fetch, errores, URLs) y hooks de TanStack Query:
-│                        # queries.ts (biblioteca), playlists.ts, scan.ts
+│                        # queries.ts (biblioteca), albums.ts (mover y borrar), playlists.ts, scan.ts
 ├── player/              # PlayerContext.tsx (<audio>), queue.ts (reducer de la cola),
 │                        # storage.ts (localStorage), mediaSession.ts, PlayerBar.tsx
 ├── components/          # Layout, TrackList, TrackMenu, Menu, PlaylistDialog, Toast, ScanButton…
 ├── pages/               # una por ruta: álbumes, artistas, canciones, géneros, playlists, búsqueda, cola
-└── lib/                 # formato, parámetros de la URL, debounce, useReorder (arrastrar)
+└── lib/                 # formato, parámetros de la URL, debounce, useReorder (arrastrar), mode.tsx (Discos o Clásica)
 ```
 
 - En producción, el server sirve el build en el mismo puerto que la API, con fallback a `index.html` para las rutas del cliente. En desarrollo la sirve Vite, que redirige `/api` al server.

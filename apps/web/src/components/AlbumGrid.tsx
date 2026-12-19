@@ -21,6 +21,11 @@ export function AlbumGrid({
             <p className="mt-2 truncate font-medium group-hover:underline">{album.title}</p>
           </Link>
           <p className="truncate text-sm text-muted">
+            {album.section === "trial" && (
+              <span className="mr-1 rounded bg-accent px-1 py-0.5 text-xs text-accent-text">
+                En prueba
+              </span>
+            )}
             {showArtist && (
               <Link to={`/artists/${album.artist.id}`} className="hover:underline">
                 {album.artist.name}

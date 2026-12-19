@@ -1,8 +1,9 @@
 import { sep } from "node:path";
-import type { ScanStats, ScanStatus } from "../../api-types.js";
+import type { ScanStats, ScanStatus, Section } from "../../api-types.js";
 import type { Db } from "../../db/connection.js";
 import { createArtworkStore } from "../artwork/store.js";
-import { createLibraryWriter, type KnownTrack } from "../library/repository.js";
+import { createLibraryWriter, type KnownTrack, type LibraryWriter } from "../library/repository.js";
+import { type MusicRoot, rootOf } from "../library/roots.js";
 import { acquireScanLock, isScanRunning } from "./lock.js";
 import { readTrackTags, type TrackTags } from "./metadata.js";
 import { type AudioFile, walkAudioFiles } from "./walk.js";
@@ -15,8 +16,12 @@ export interface ScanLogger {
   warn(message: string): void;
 }
 
+interface FoundFile extends AudioFile {
+  section: Section;
+}
+
 interface Parsed {
-  file: AudioFile;
+  file: FoundFile;
   tags: Omit<TrackTags, "cover">;
   coverHash?: string;
   known?: KnownTrack;
@@ -25,7 +30,7 @@ interface Parsed {
 export async function scanLibrary(
   db: Db,
   dataDir: string,
-  roots: readonly string[],
+  roots: readonly MusicRoot[],
   log: ScanLogger,
 ): Promise<ScanStats> {
   const startedAt = Date.now();
@@ -47,23 +52,30 @@ export async function scanLibrary(
 
   try {
     const known = library.knownTracks();
+    const misplaced = db.transaction(() => updateSections(library, known, roots))();
+    const rootDirs = new Set(roots.map((root) => root.dir));
     const unreadable: string[] = [];
-    const toParse: AudioFile[] = [];
+    const toParse: FoundFile[] = [];
     const unchangedIds: number[] = [];
 
-    for (const root of roots) {
-      log.info(`Scanning ${root}`);
+    for (const { dir, section } of roots) {
+      log.info(`Scanning ${dir}`);
       const onUnreadable = (path: string, error: unknown) => {
         unreadable.push(path);
         log.warn(`Cannot read ${path} (its tracks are kept): ${errorMessage(error)}`);
       };
-      for await (const file of walkAudioFiles(root, onUnreadable)) {
+      for await (const file of walkAudioFiles(dir, onUnreadable, rootDirs)) {
         stats.files++;
         const existing = known.get(file.path);
-        if (existing && existing.fileSize === file.size && existing.fileMtimeMs === file.mtimeMs) {
+        if (
+          existing &&
+          existing.fileSize === file.size &&
+          existing.fileMtimeMs === file.mtimeMs &&
+          !misplaced.has(file.path)
+        ) {
           unchangedIds.push(existing.id);
         } else {
-          toParse.push(file);
+          toParse.push({ ...file, section });
         }
       }
     }
@@ -126,9 +138,41 @@ export async function scanLibrary(
   }
 }
 
+/**
+ * Puts the known albums in the section of the folder they are in, which changes when the
+ * folders are configured differently. An album keeps its id if all of it changes to a
+ * section that does not have it. Returns the paths of the other tracks in a wrong section,
+ * which have to be read again to find their album.
+ */
+function updateSections(
+  library: LibraryWriter,
+  known: Map<string, KnownTrack>,
+  roots: readonly MusicRoot[],
+): Set<string> {
+  const albums = new Map<number, { path: string; from: Section; to: Section }[]>();
+  for (const [path, { albumId, section }] of known) {
+    const root = rootOf(roots, path);
+    // Outside every folder: the scan deletes it.
+    if (!root) continue;
+    const tracks = albums.get(albumId) ?? [];
+    tracks.push({ path, from: section, to: root.section });
+    albums.set(albumId, tracks);
+  }
+  const misplaced = new Set<string>();
+  for (const [albumId, tracks] of albums) {
+    const wrong = tracks.filter((track) => track.from !== track.to);
+    const to = wrong[0]?.to;
+    if (to === undefined) continue;
+    const whole = tracks.every((track) => track.to === to);
+    if (whole && library.setAlbumSection(albumId, to)) continue;
+    for (const track of wrong) misplaced.add(track.path);
+  }
+  return misplaced;
+}
+
 function saveParsed(
-  library: ReturnType<typeof createLibraryWriter>,
-  file: AudioFile,
+  library: LibraryWriter,
+  file: FoundFile,
   tags: Omit<TrackTags, "cover">,
   coverHash: string | undefined,
   scanId: number,
@@ -150,6 +194,7 @@ function saveParsed(
   const albumId = library.findOrCreateAlbum({
     title: tags.album,
     artistId: albumArtistId,
+    section: file.section,
     musicbrainzId: tags.albumMbid,
   });
   library.saveTrack(
@@ -212,7 +257,7 @@ function errorMessage(error: unknown): string {
 export function startScan(
   db: Db,
   dataDir: string,
-  roots: readonly string[],
+  roots: readonly MusicRoot[],
   log: ScanLogger,
 ): Promise<ScanStats> {
   const release = acquireScanLock(dataDir);

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useAlbum } from "../api/queries";
 import { NewPlaylistDialog, PlaylistPickerItems, useAddTo } from "../components/AddToPlaylist";
+import { AlbumMenu, TrialBanner } from "../components/AlbumActions";
 import { Cover } from "../components/Cover";
 import { PlayIcon, PlaylistIcon, PlusIcon } from "../components/icons";
 import { Menu } from "../components/Menu";
@@ -61,9 +62,11 @@ export function AlbumPage() {
             >
               <AlbumPlaylistItems albumId={data.id} onCreate={() => setCreating(true)} />
             </Menu>
+            {data.section !== "trial" && <AlbumMenu album={data} />}
           </div>
         </div>
       </header>
+      {data.section === "trial" && <TrialBanner album={data} />}
       <TrackList
         tracks={data.tracks}
         numbering="track"

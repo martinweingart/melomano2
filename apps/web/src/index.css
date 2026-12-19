@@ -13,6 +13,17 @@
   color-scheme: light;
 }
 
+/* Classical music (see lib/mode.tsx): burgundy on warm paper, and gold in the dark. */
+:root[data-mode="classical"] {
+  --bg: #fdfaf5;
+  --surface: #f6f0e6;
+  --surface-2: #ebe2d3;
+  --text: #221a17;
+  --muted: #75675c;
+  --line: #e5dac8;
+  --accent: #8a2433;
+}
+
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #121214;
@@ -24,6 +35,17 @@
     --accent: #8b6dff;
     --accent-text: #ffffff;
     color-scheme: dark;
+  }
+
+  :root[data-mode="classical"] {
+    --bg: #16110f;
+    --surface: #201917;
+    --surface-2: #2e2420;
+    --text: #f1eae2;
+    --muted: #a99a8c;
+    --line: #372b26;
+    --accent: #cfa554;
+    --accent-text: #1c130c;
   }
 }
 

@@ -4,6 +4,7 @@ import { ArtistList } from "../components/ArtistList";
 import { PageHeader, SortSelect } from "../components/PageHeader";
 import { ErrorMessage, Loading, LoadMore } from "../components/states";
 import { plural } from "../lib/format";
+import { useMode } from "../lib/mode";
 import { useChoiceParam } from "../lib/params";
 import { LibraryEmpty } from "./AlbumsPage";
 
@@ -11,7 +12,8 @@ const SORTS: Record<ArtistSort, string> = { name: "Nombre", recent: "Agregados r
 
 export function ArtistsPage() {
   const [sort, setSort] = useChoiceParam("sort", SORTS);
-  const artists = useArtists({ sort });
+  const { mode } = useMode();
+  const artists = useArtists({ sort, section: mode });
 
   return (
     <>

@@ -1,3 +1,4 @@
+import type { Section } from "../../api-types.js";
 import type { Db } from "../../db/connection.js";
 import { normalizeKey, sortKey } from "./normalize.js";
 
@@ -10,6 +11,7 @@ export interface ArtistInput {
 export interface AlbumInput {
   title: string;
   artistId: number;
+  section: Section;
   musicbrainzId?: string;
 }
 
@@ -36,6 +38,8 @@ export interface KnownTrack {
   id: number;
   fileSize: number;
   fileMtimeMs: number;
+  albumId: number;
+  section: Section;
 }
 
 interface IdRow {
@@ -62,18 +66,23 @@ export function createLibraryWriter(db: Db) {
        VALUES (?, ?, ?, ?, ?)`,
     ),
 
-    albumByMbid: db.prepare<[string], IdRow>("SELECT id FROM albums WHERE musicbrainz_id = ?"),
-    albumByKeyWithoutMbid: db.prepare<[number, string], IdRow>(
-      "SELECT id FROM albums WHERE artist_id = ? AND title_key = ? AND musicbrainz_id IS NULL",
+    // An album is looked up within its section only (see migration 008).
+    albumByMbid: db.prepare<[string, Section], IdRow>(
+      "SELECT id FROM albums WHERE musicbrainz_id = ? AND section = ?",
     ),
-    albumByKey: db.prepare<[number, string], IdRow>(
-      `SELECT id FROM albums WHERE artist_id = ? AND title_key = ?
+    albumByKeyWithoutMbid: db.prepare<[number, string, Section], IdRow>(
+      `SELECT id FROM albums
+       WHERE artist_id = ? AND title_key = ? AND section = ? AND musicbrainz_id IS NULL`,
+    ),
+    albumByKey: db.prepare<[number, string, Section], IdRow>(
+      `SELECT id FROM albums WHERE artist_id = ? AND title_key = ? AND section = ?
        ORDER BY musicbrainz_id IS NOT NULL, id LIMIT 1`,
     ),
     setAlbumMbid: db.prepare("UPDATE albums SET musicbrainz_id = ? WHERE id = ?"),
+    setAlbumSection: db.prepare("UPDATE albums SET section = ? WHERE id = ?"),
     insertAlbum: db.prepare(
-      `INSERT INTO albums (title, title_key, sort_key, artist_id, musicbrainz_id)
-       VALUES (?, ?, ?, ?, ?)`,
+      `INSERT INTO albums (title, title_key, sort_key, artist_id, section, musicbrainz_id)
+       VALUES (?, ?, ?, ?, ?, ?)`,
     ),
 
     genreByKey: db.prepare<[string], IdRow>("SELECT id FROM genres WHERE name_key = ?"),
@@ -132,23 +141,29 @@ export function createLibraryWriter(db: Db) {
     return id;
   }
 
-  function findOrCreateAlbum({ title, artistId, musicbrainzId }: AlbumInput): number {
+  function findOrCreateAlbum({ title, artistId, section, musicbrainzId }: AlbumInput): number {
     const key = normalizeKey(title);
     let id: number | undefined;
     if (musicbrainzId) {
-      id = stmt.albumByMbid.get(musicbrainzId)?.id;
+      id = stmt.albumByMbid.get(musicbrainzId, section)?.id;
       if (id === undefined) {
-        id = stmt.albumByKeyWithoutMbid.get(artistId, key)?.id;
+        id = stmt.albumByKeyWithoutMbid.get(artistId, key, section)?.id;
         if (id !== undefined) stmt.setAlbumMbid.run(musicbrainzId, id);
       }
     } else {
-      id = stmt.albumByKey.get(artistId, key)?.id;
+      id = stmt.albumByKey.get(artistId, key, section)?.id;
     }
     return (
       id ??
       Number(
-        stmt.insertAlbum.run(title.trim(), key, sortKey(title), artistId, musicbrainzId ?? null)
-          .lastInsertRowid,
+        stmt.insertAlbum.run(
+          title.trim(),
+          key,
+          sortKey(title),
+          artistId,
+          section,
+          musicbrainzId ?? null,
+        ).lastInsertRowid,
       )
     );
   }
@@ -203,10 +218,26 @@ export function createLibraryWriter(db: Db) {
     knownTracks(): Map<string, KnownTrack> {
       const rows = db
         .prepare<[], KnownTrack & { path: string }>(
-          "SELECT id, path, file_size AS fileSize, file_mtime_ms AS fileMtimeMs FROM tracks",
+          `SELECT t.id, t.path, t.file_size AS fileSize, t.file_mtime_ms AS fileMtimeMs,
+             t.album_id AS albumId, al.section
+           FROM tracks t JOIN albums al ON al.id = t.album_id`,
         )
         .all();
       return new Map(rows.map(({ path, ...rest }) => [path, rest]));
+    },
+
+    /**
+     * Changes an album of section, keeping its id. Returns false, changing nothing, if that
+     * section already has the same album.
+     */
+    setAlbumSection(albumId: number, section: Section): boolean {
+      try {
+        stmt.setAlbumSection.run(section, albumId);
+        return true;
+      } catch (error) {
+        if ((error as { code?: string }).code === "SQLITE_CONSTRAINT_UNIQUE") return false;
+        throw error;
+      }
     },
 
     markSeen(trackId: number, scanId: number) {

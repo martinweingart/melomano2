@@ -60,7 +60,7 @@ export function createApp({ config, db, logger = false, webDir }: AppDeps) {
     return { status: "ok", version: VERSION, libraryId };
   });
 
-  registerLibraryRoutes(app, db);
+  registerLibraryRoutes(app, db, config);
   registerSearchRoutes(app, db);
   registerStreamRoutes(app, db);
   registerArtworkRoutes(app, config);

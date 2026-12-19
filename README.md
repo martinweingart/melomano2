@@ -2,7 +2,7 @@
 
 Servidor self-hosted para gestionar y reproducir una biblioteca de música local, con cliente web y app Android (con reproducción offline).
 
-> Estado: **Milestone 9**. Cliente web y app Android para navegar, buscar y reproducir la biblioteca, con cola persistente, modos de repetición y playlists. La app Android reproduce en segundo plano y descarga canciones, álbumes y playlists para escucharlos sin conexión con el server.
+> Estado: **Milestone 10**. Cliente web y app Android para navegar, buscar y reproducir la biblioteca, con cola persistente, modos de repetición y playlists. Desde la web se separa la música clásica, se prueban discos nuevos y se borran. La app Android reproduce en segundo plano y descarga canciones, álbumes y playlists para escucharlos sin conexión con el server.
 
 ## Requisitos
 
@@ -42,6 +42,24 @@ Done: 12345 files in 42.0s — 120 added, 3 updated, 2 removed, 12220 unchanged,
 Los archivos que no se pueden leer se informan como `warning` y no cortan el scan. Si una carpeta no existe o no se puede leer (por ejemplo, un disco desmontado), sus canciones no se eliminan de la biblioteca.
 
 También se puede lanzar desde la API con `curl -X POST localhost:4747/api/scan`. Mientras hay un scan corriendo, cualquier otro intento (del CLI o de la API) se rechaza.
+
+## Secciones: clásica y discos en prueba
+
+Cada sección de la biblioteca tiene sus carpetas. Para `scan` hace falta al menos una:
+
+```sh
+MELOMANO_MUSIC_DIRS=/musica/Discos
+MELOMANO_CLASSICAL_DIRS=/musica/Clasica
+MELOMANO_TRIAL_DIRS=/musica/Prueba
+```
+
+Después de cambiarlas hay que reiniciar el server y escanear. Los discos que ya estaban en la biblioteca conservan sus playlists y descargas.
+
+- **Clásica:** si está configurada, la web muestra un selector Discos / Clásica.
+- **En prueba:** los discos de esa carpeta aparecen arriba de Álbumes. "Conservar en…" mueve sus archivos a la carpeta elegida.
+- **Borrar:** los archivos van a `.melomano-trash`, dentro de su carpeta de música, y se eliminan a los 30 días. Para recuperarlos antes, moverlos a mano y escanear.
+
+El usuario que corre el server necesita permiso de escritura en esas carpetas. Conviene mover los discos desde la web: movidos a mano, salen de las playlists.
 
 ## API
 
@@ -131,7 +149,9 @@ Se configura con variables de entorno. Opcionalmente se pueden poner en un archi
 | `MELOMANO_HOST` | `0.0.0.0` | Interfaz donde escucha el server |
 | `MELOMANO_PORT` | `4747` | Puerto HTTP |
 | `MELOMANO_DATA_DIR` | `./data` | Base de datos y archivos derivados. Una ruta relativa se resuelve desde `apps/server` |
-| `MELOMANO_MUSIC_DIRS` | (vacío) | Carpetas de música separadas por `:`. Es obligatoria para `scan` |
+| `MELOMANO_MUSIC_DIRS` | (vacío) | Carpetas de música separadas por `:`. Es la sección Discos |
+| `MELOMANO_CLASSICAL_DIRS` | (vacío) | Carpetas de música clásica |
+| `MELOMANO_TRIAL_DIRS` | (vacío) | Carpetas de discos en prueba |
 | `MELOMANO_LOG_LEVEL` | `info` | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent` |
 
 ## Estructura
@@ -156,6 +176,9 @@ docs/            arquitectura y registro de decisiones
 - [x] M7: cliente web (playlists, scan, cola persistente, modos de repetición, Media Session)
 - [x] M8: Android (navegación, búsqueda, reproducción en segundo plano, cola persistente, playlists)
 - [x] M9: Android offline (descargas de canciones, álbumes y playlists)
+- [x] M10: server y web: secciones (clásica y discos en prueba), mover y borrar discos
+- [ ] M11: Android: catálogo completo en el teléfono y una sola UI con y sin conexión
+- [ ] M12: Android: secciones, mover y borrar discos
 
 Ver [docs/architecture.md](docs/architecture.md).
 

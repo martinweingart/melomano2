@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, ScrollRestoration, useLocation, useNavigate } from "react-router";
+import { type Mode, SECTION_LABELS, useMode } from "../lib/mode";
 import { PlayerBar } from "../player/PlayerBar";
 import { SearchIcon } from "./icons";
 import { ScanButton } from "./ScanButton";
@@ -21,6 +22,7 @@ export function Layout() {
           <img src="/favicon.svg" alt="" className="size-7" />
           Melómano
         </NavLink>
+        <ModeSwitch />
         <nav className="flex min-w-0 flex-1 gap-1 overflow-x-auto md:flex-none md:flex-col">
           {LINKS.map(({ to, label }) => (
             <NavLink
@@ -46,6 +48,40 @@ export function Layout() {
       </div>
       <PlayerBar />
       <ScrollRestoration />
+    </div>
+  );
+}
+
+/** Changes between the catalog and classical music, with their own colors. */
+function ModeSwitch() {
+  const { mode, setMode, hasClassical } = useMode();
+  const location = useLocation();
+  const navigate = useNavigate();
+  if (!hasClassical) return null;
+
+  const change = (next: Mode) => {
+    if (next === mode) return;
+    setMode(next);
+    // What is open may not be in the other mode: go to its list.
+    const list = /^\/(albums|artists|genres)\/\d+/.exec(location.pathname)?.[1];
+    if (list) navigate(`/${list}`);
+  };
+
+  return (
+    <div className="flex shrink-0 rounded-full bg-surface-2 p-1 md:mb-4">
+      {(["main", "classical"] as const).map((option) => (
+        <button
+          key={option}
+          type="button"
+          aria-pressed={mode === option}
+          onClick={() => change(option)}
+          className={`flex-1 rounded-full px-3 py-1 text-sm font-medium ${
+            mode === option ? "bg-accent text-accent-text" : "text-muted hover:text-text"
+          }`}
+        >
+          {SECTION_LABELS[option]}
+        </button>
+      ))}
     </div>
   );
 }

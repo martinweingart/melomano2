@@ -6,6 +6,7 @@ import artwork from "./004_artwork.js";
 import playlists from "./005_playlists.js";
 import playlistSearch from "./006_playlist_search.js";
 import libraryId from "./007_library_id.js";
+import sections from "./008_sections.js";
 
 // Append new migrations at the end; never edit one that has already shipped.
 export const migrations: Migration[] = [
@@ -16,4 +17,5 @@ export const migrations: Migration[] = [
   playlists,
   playlistSearch,
   libraryId,
+  sections,
 ];

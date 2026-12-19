@@ -10,7 +10,7 @@ import { startScan } from "./modules/scanner/scanner.js";
 const USAGE = `Usage: melomano <command>
 
 Commands:
-  scan    Scan MELOMANO_MUSIC_DIRS and update the library`;
+  scan    Scan the MELOMANO_*_DIRS folders and update the library`;
 
 const { positionals } = parseArgs({ allowPositionals: true });
 const [command] = positionals;
@@ -21,15 +21,17 @@ if (command !== "scan") {
 }
 
 const config = loadConfigOrExit();
-if (config.musicDirs.length === 0) {
-  console.error("MELOMANO_MUSIC_DIRS is empty: set at least one folder to scan.");
+if (config.musicRoots.length === 0) {
+  console.error(
+    "MELOMANO_MUSIC_DIRS, MELOMANO_CLASSICAL_DIRS and MELOMANO_TRIAL_DIRS are empty: set at least one folder to scan.",
+  );
   process.exit(1);
 }
 
 const db = openDatabase(join(config.dataDir, "melomano.db"));
 try {
   migrate(db, migrations);
-  const stats = await startScan(db, config.dataDir, config.musicDirs, {
+  const stats = await startScan(db, config.dataDir, config.musicRoots, {
     info: (message) => console.log(message),
     warn: (message) => console.warn(`warning: ${message}`),
   });

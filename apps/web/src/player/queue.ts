@@ -35,6 +35,7 @@ export type QueueAction =
   | { type: "setPlaying"; playing: boolean }
   | { type: "move"; from: number; to: number }
   | { type: "remove"; index: number }
+  | { type: "removeAlbum"; albumId: number }
   | { type: "clear" }
   | { type: "setRepeat"; repeat: RepeatMode };
 
@@ -139,6 +140,15 @@ export function queueReducer(state: QueueState, action: QueueAction): QueueState
         action.index === index && action.index === rest.length ? false : state.playing;
       return { ...state, queue: rest, index: newIndex, playing };
     }
+    case "removeAlbum":
+      // From the end, so the indexes of the ones left do not change.
+      return queue.reduceRight(
+        (current, { track }, i) =>
+          track.album.id === action.albumId
+            ? queueReducer(current, { type: "remove", index: i })
+            : current,
+        state,
+      );
     case "clear":
       return { ...EMPTY, repeat };
     case "setRepeat":

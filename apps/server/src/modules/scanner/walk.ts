@@ -22,11 +22,12 @@ export interface AudioFile {
 /**
  * Yields every audio file under `dir`. Hidden entries and symlinks are skipped.
  * Directories that cannot be read are reported through `onUnreadable` so the
- * scanner does not treat their contents as deleted.
+ * scanner does not treat their contents as deleted. Folders in `skip` are left out.
  */
 export async function* walkAudioFiles(
   dir: string,
   onUnreadable: (dir: string, error: unknown) => void,
+  skip: ReadonlySet<string> = new Set(),
 ): AsyncGenerator<AudioFile> {
   let entries: Awaited<ReturnType<typeof opendir>>;
   try {
@@ -42,7 +43,7 @@ export async function* walkAudioFiles(
       if (entry.name.startsWith(".")) continue;
       const path = join(dir, entry.name);
       if (entry.isDirectory()) {
-        subdirs.push(path);
+        if (!skip.has(path)) subdirs.push(path);
       } else if (entry.isFile() && AUDIO_EXTENSIONS.has(extname(entry.name).toLowerCase())) {
         try {
           const info = await stat(path);
@@ -58,6 +59,6 @@ export async function* walkAudioFiles(
   }
 
   for (const subdir of subdirs) {
-    yield* walkAudioFiles(subdir, onUnreadable);
+    yield* walkAudioFiles(subdir, onUnreadable, skip);
   }
 }

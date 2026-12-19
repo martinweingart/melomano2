@@ -112,6 +112,11 @@ export const TrashIcon = (p: IconProps) => (
     <path d="M9 3h6l1 2h4v2H4V5h4zm-3 6h12l-1 11a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1zm4 2v8h1.5v-8zm2.5 0v8H14v-8z" />
   </Icon>
 );
+export const CheckIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="m9.5 16.2-4.1-4.1L4 13.5l5.5 5.5L20.5 8 19.1 6.6z" />
+  </Icon>
+);
 export const EditIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="m14.06 6.19 3.75 3.75L8.75 19H5v-3.75zm1.41-1.41 1.83-1.83a1 1 0 0 1 1.41 0l2.34 2.34a1 1 0 0 1 0 1.41l-1.83 1.83z" />

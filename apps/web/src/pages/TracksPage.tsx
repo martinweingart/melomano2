@@ -4,6 +4,7 @@ import { PageHeader, SortSelect } from "../components/PageHeader";
 import { ErrorMessage, Loading, LoadMore } from "../components/states";
 import { TrackList } from "../components/TrackList";
 import { plural } from "../lib/format";
+import { useMode } from "../lib/mode";
 import { useChoiceParam } from "../lib/params";
 import { LibraryEmpty } from "./AlbumsPage";
 
@@ -16,7 +17,8 @@ const SORTS: Record<TrackSort, string> = {
 
 export function TracksPage() {
   const [sort, setSort] = useChoiceParam("sort", SORTS);
-  const tracks = useTracks({ sort });
+  const { mode } = useMode();
+  const tracks = useTracks({ sort, section: mode });
 
   return (
     <>

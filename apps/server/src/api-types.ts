@@ -9,6 +9,16 @@ export type ArtistSort = "name" | "recent";
 export type AlbumSort = "title" | "artist" | "year" | "recent";
 export type TrackSort = "artist" | "title" | "album" | "recent";
 
+/** Parts of the library, by folder: the main catalog, classical music and albums on trial. */
+export type Section = "main" | "classical" | "trial";
+
+export interface SectionSummary {
+  id: Section;
+  /** Whether the server has a folder for it. */
+  configured: boolean;
+  albumCount: number;
+}
+
 export interface Paging {
   limit: number;
   offset: number;
@@ -40,6 +50,7 @@ export interface ArtistDetail extends ArtistSummary {
 export interface AlbumSummary {
   id: number;
   title: string;
+  section: Section;
   artist: Ref;
   year: number | null;
   trackCount: number;

@@ -10,6 +10,8 @@ import type {
   Page,
   Paging,
   Ref,
+  Section,
+  SectionSummary,
   TrackDetail,
   TrackSort,
   TrackSummary,
@@ -60,7 +62,7 @@ const albumCover = (albumId: string) => `
    ORDER BY coalesce(disc_number, 1), track_number IS NULL, track_number, id LIMIT 1)`;
 
 const ALBUM_COLUMNS = `
-  al.id, al.title, ar.id AS artistId, ar.name AS artistName,
+  al.id, al.title, al.section, ar.id AS artistId, ar.name AS artistName,
   ${ALBUM_YEAR} AS year,
   (SELECT count(*) FROM tracks WHERE album_id = al.id) AS trackCount,
   (SELECT coalesce(sum(duration_ms), 0) FROM tracks WHERE album_id = al.id) AS durationMs,
@@ -96,7 +98,21 @@ const TRACK_ORDER: Record<TrackSort, string> = {
   recent: "t.created_at DESC, t.id DESC",
 };
 
+/** SQL for albums (`al`) in some of these sections, which come from a fixed list. */
+export const albumInSections = (sections: readonly Section[]) =>
+  `al.section IN (${sections.map((section) => `'${section}'`).join(", ")})`;
+
+/** SQL for artists (`a`) with some album or track in these sections. */
+export const artistInSections = (sections: readonly Section[]) => `
+  (a.id IN (SELECT al.artist_id FROM albums al WHERE ${albumInSections(sections)})
+   OR a.id IN (SELECT t.artist_id FROM tracks t JOIN albums al ON al.id = t.album_id
+               WHERE ${albumInSections(sections)}))`;
+
 type Params = Record<string, number>;
+
+interface SectionFilter {
+  sections?: readonly Section[];
+}
 
 interface Source {
   from: string;
@@ -107,11 +123,6 @@ interface Source {
 const ARTISTS: Source = { from: "artists a", id: "a.id", columns: ARTIST_COLUMNS };
 const ALBUMS: Source = { from: ALBUM_FROM, id: "al.id", columns: ALBUM_COLUMNS };
 const TRACKS: Source = { from: TRACK_FROM, id: "t.id", columns: TRACK_COLUMNS };
-const GENRES: Source = {
-  from: "genres g",
-  id: "g.id",
-  columns: "g.id, g.name, (SELECT count(*) FROM track_genres WHERE genre_id = g.id) AS trackCount",
-};
 
 interface AlbumRow extends Omit<AlbumSummary, "artist"> {
   artistId: number;
@@ -170,20 +181,27 @@ export function createLibraryQueries(db: Db) {
     return ids.flatMap((id) => byId.get(id) ?? []);
   }
 
-  function listArtists(opts: Paging & { sort: ArtistSort; genreId?: number }): Page<ArtistSummary> {
+  function listArtists(
+    opts: Paging & SectionFilter & { sort: ArtistSort; genreId?: number },
+  ): Page<ArtistSummary> {
     const filters: [string, Params][] = [];
     if (opts.genreId !== undefined) {
       filters.push([
         `a.id IN (SELECT t.artist_id FROM tracks t
-                  JOIN track_genres tg ON tg.track_id = t.id WHERE tg.genre_id = @genreId)`,
+                  JOIN track_genres tg ON tg.track_id = t.id
+                  JOIN albums al ON al.id = t.album_id
+                  WHERE tg.genre_id = @genreId
+                    ${opts.sections ? `AND ${albumInSections(opts.sections)}` : ""})`,
         { genreId: opts.genreId },
       ]);
+    } else if (opts.sections) {
+      filters.push([artistInSections(opts.sections), {}]);
     }
     return page(ARTISTS, filters, ARTIST_ORDER[opts.sort], opts, (row: ArtistSummary) => row);
   }
 
   function listAlbums(
-    opts: Paging & { sort: AlbumSort; artistId?: number; genreId?: number },
+    opts: Paging & SectionFilter & { sort: AlbumSort; artistId?: number; genreId?: number },
   ): Page<AlbumSummary> {
     const filters: [string, Params][] = [];
     if (opts.artistId !== undefined) {
@@ -200,11 +218,13 @@ export function createLibraryQueries(db: Db) {
         { genreId: opts.genreId },
       ]);
     }
+    if (opts.sections) filters.push([albumInSections(opts.sections), {}]);
     return page(ALBUMS, filters, ALBUM_ORDER[opts.sort], opts, toAlbum);
   }
 
   function listTracks(
-    opts: Paging & { sort: TrackSort; artistId?: number; albumId?: number; genreId?: number },
+    opts: Paging &
+      SectionFilter & { sort: TrackSort; artistId?: number; albumId?: number; genreId?: number },
   ): Page<TrackSummary> {
     const filters: [string, Params][] = [];
     if (opts.artistId !== undefined) {
@@ -222,6 +242,7 @@ export function createLibraryQueries(db: Db) {
         { genreId: opts.genreId },
       ]);
     }
+    if (opts.sections) filters.push([albumInSections(opts.sections), {}]);
     return page(TRACKS, filters, TRACK_ORDER[opts.sort], opts, toTrack);
   }
 
@@ -299,18 +320,21 @@ export function createLibraryQueries(db: Db) {
     };
   }
 
-  function listGenres(): GenreSummary[] {
+  function listGenres({ sections }: SectionFilter = {}): GenreSummary[] {
     const collator = new Intl.Collator(undefined, { sensitivity: "base" });
     return db
       .prepare<[], GenreSummary>(
         `SELECT g.id, g.name, count(*) AS trackCount
-         FROM genres g JOIN track_genres tg ON tg.genre_id = g.id GROUP BY g.id`,
+         FROM genres g JOIN track_genres tg ON tg.genre_id = g.id
+         JOIN tracks t ON t.id = tg.track_id JOIN albums al ON al.id = t.album_id
+         ${sections ? `WHERE ${albumInSections(sections)}` : ""} GROUP BY g.id`,
       )
       .all()
       .sort((a, b) => collator.compare(a.name, b.name));
   }
 
-  function getGenre(id: number): GenreDetail | undefined {
+  /** With `sections`, it counts only what is in them (it can be nothing). */
+  function getGenre(id: number, { sections }: SectionFilter = {}): GenreDetail | undefined {
     return db
       .prepare<[number], GenreDetail>(
         `SELECT g.id, g.name,
@@ -318,8 +342,9 @@ export function createLibraryQueries(db: Db) {
            count(DISTINCT t.album_id) AS albumCount,
            count(t.id) AS trackCount
          FROM genres g
-         LEFT JOIN track_genres tg ON tg.genre_id = g.id
-         LEFT JOIN tracks t ON t.id = tg.track_id
+         LEFT JOIN (track_genres tg JOIN tracks t ON t.id = tg.track_id
+                    JOIN albums al ON al.id = t.album_id)
+           ON tg.genre_id = g.id ${sections ? `AND ${albumInSections(sections)}` : ""}
          WHERE g.id = ? GROUP BY g.id`,
       )
       .get(id);
@@ -329,7 +354,6 @@ export function createLibraryQueries(db: Db) {
     artistsByIds: (ids: number[]) => rowsByIds<ArtistSummary>(ARTISTS, ids),
     albumsByIds: (ids: number[]) => rowsByIds<AlbumRow>(ALBUMS, ids).map(toAlbum),
     tracksByIds: (ids: number[]) => rowsByIds<TrackRow>(TRACKS, ids).map(toTrack),
-    genresByIds: (ids: number[]) => rowsByIds<GenreSummary>(GENRES, ids),
     listArtists,
     getArtist,
     listAlbums,
@@ -338,6 +362,15 @@ export function createLibraryQueries(db: Db) {
     getTrack,
     listGenres,
     getGenre,
+
+    /** Albums in each section. */
+    albumCounts(): Pick<SectionSummary, "id" | "albumCount">[] {
+      return db
+        .prepare<[], Pick<SectionSummary, "id" | "albumCount">>(
+          "SELECT section AS id, count(*) AS albumCount FROM albums GROUP BY section",
+        )
+        .all();
+    },
 
     /** Path of the track's file, for streaming. Never sent to clients. */
     trackPath(id: number): string | undefined {
@@ -350,6 +383,7 @@ function toAlbum(row: AlbumRow): AlbumSummary {
   return {
     id: row.id,
     title: row.title,
+    section: row.section,
     artist: { id: row.artistId, name: row.artistName },
     year: row.year,
     trackCount: row.trackCount,

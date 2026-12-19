@@ -6,6 +6,7 @@ import { Button, PageHeader } from "../components/PageHeader";
 import { ErrorMessage, Loading, LoadMore } from "../components/states";
 import { TrackList } from "../components/TrackList";
 import { plural } from "../lib/format";
+import { useMode } from "../lib/mode";
 import { useChoiceParam, useIdParam } from "../lib/params";
 import { usePlayAll } from "../lib/usePlayAll";
 
@@ -13,9 +14,10 @@ const TABS = { albums: "Álbumes", artists: "Artistas", tracks: "Canciones" };
 
 export function GenrePage() {
   const id = useIdParam();
-  const genre = useGenre(id);
+  const { mode } = useMode();
+  const genre = useGenre(id, mode);
   const [tab, setTab] = useChoiceParam("tab", TABS);
-  const playAll = usePlayAll("artist", { genreId: id });
+  const playAll = usePlayAll("artist", { genreId: id, section: mode });
 
   if (genre.isPending) return <Loading />;
   if (genre.isError) return <ErrorMessage error={genre.error} />;
@@ -67,7 +69,8 @@ export function GenrePage() {
 }
 
 function GenreAlbums({ genreId }: { genreId: number }) {
-  const albums = useAlbums({ sort: "artist", genreId });
+  const { mode } = useMode();
+  const albums = useAlbums({ sort: "artist", genreId, section: mode });
   if (albums.isPending) return <Loading />;
   if (albums.isError) return <ErrorMessage error={albums.error} />;
   return (
@@ -79,7 +82,8 @@ function GenreAlbums({ genreId }: { genreId: number }) {
 }
 
 function GenreArtists({ genreId }: { genreId: number }) {
-  const artists = useArtists({ sort: "name", genreId });
+  const { mode } = useMode();
+  const artists = useArtists({ sort: "name", genreId, section: mode });
   if (artists.isPending) return <Loading />;
   if (artists.isError) return <ErrorMessage error={artists.error} />;
   return (
@@ -91,7 +95,8 @@ function GenreArtists({ genreId }: { genreId: number }) {
 }
 
 function GenreTracks({ genreId }: { genreId: number }) {
-  const tracks = useTracks({ sort: "artist", genreId });
+  const { mode } = useMode();
+  const tracks = useTracks({ sort: "artist", genreId, section: mode });
   if (tracks.isPending) return <Loading />;
   if (tracks.isError) return <ErrorMessage error={tracks.error} />;
   return (

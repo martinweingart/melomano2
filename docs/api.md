@@ -22,8 +22,14 @@ Los tipos de las respuestas están en [`apps/server/src/api-types.ts`](../apps/s
   | 404 | `not_found` | Entidad o ruta inexistente |
   | 404 | `file_unavailable` | El track existe, pero su archivo no está en el disco |
   | 416 | `range_not_satisfiable` | El header `Range` pide bytes fuera del archivo |
-  | 409 | `scan_in_progress` | Ya hay un scan corriendo (desde la API o el CLI) |
-  | 409 | `no_music_dirs` | `MELOMANO_MUSIC_DIRS` no está configurada |
+  | 409 | `scan_in_progress` | Hay un scan corriendo (desde la API o el CLI), o se está moviendo o borrando un álbum |
+  | 409 | `no_music_dirs` | No hay ninguna carpeta de música configurada |
+  | 409 | `section_not_configured` | No hay una carpeta para la sección de destino |
+  | 409 | `album_exists` | El álbum ya está en la sección de destino |
+  | 409 | `destination_exists` | Ya hay un archivo o carpeta con ese nombre en el destino |
+  | 409 | `files_unavailable` | Faltan archivos del álbum o no se puede leer su carpeta |
+  | 409 | `not_writable` | El server no puede escribir en la carpeta de música |
+  | 409 | `disk_full` | No hay espacio en el destino |
   | 500 | `internal_error` | Error inesperado (el detalle queda en el log del server) |
 
 ### Listados paginados
@@ -36,6 +42,18 @@ Aceptan `limit` (1–500, por defecto 50), `offset` (por defecto 0) y `sort`. Si
 
 El orden alfabético ignora mayúsculas y acentos ("Ángel" va junto a "Angel"). Para los artistas se usa el sort name del tag si existe ("Floyd, Pink").
 
+### Secciones
+
+Cada álbum está en una sección, según su carpeta: `main` (el catálogo), `classical` o `trial` (en prueba). Los listados, los géneros y la búsqueda aceptan `section`, con una o varias separadas por comas (`section=main,trial`). Si se omite, se incluyen todas.
+
+`GET /api/sections`:
+
+```json
+{ "items": [ { "id": "main", "configured": true, "albumCount": 320 },
+             { "id": "classical", "configured": true, "albumCount": 85 },
+             { "id": "trial", "configured": false, "albumCount": 0 } ] }
+```
+
 ### Objetos
 
 ```jsonc
@@ -43,7 +61,7 @@ El orden alfabético ignora mayúsculas y acentos ("Ángel" va junto a "Angel").
 { "id": 4, "name": "Pink Floyd", "albumCount": 3, "trackCount": 31 }
 
 // AlbumSummary: year es el menor año de sus tracks
-{ "id": 3, "title": "The Dark Side of the Moon", "artist": { "id": 4, "name": "Pink Floyd" },
+{ "id": 3, "title": "The Dark Side of the Moon", "section": "main", "artist": { "id": 4, "name": "Pink Floyd" },
   "year": 1973, "trackCount": 10, "durationMs": 2580000,
   "coverId": "e28afddcac9ee8a7b2f3b19d8c7c3f83df37cbf6" }
 
@@ -90,6 +108,12 @@ El orden alfabético ignora mayúsculas y acentos ("Ángel" va junto a "Angel").
 | `genreId` | álbumes con algún track de ese género |
 
 `GET /api/albums/:id`: `AlbumSummary` + `musicbrainzId` y `tracks` (todos, como `TrackSummary`, ordenados por disco y número).
+
+`POST /api/albums/:id/move` con `{ "section": "main" | "classical" }`: mueve los archivos del álbum a la carpeta de esa sección y devuelve el álbum. Conserva los ids del álbum y de sus tracks.
+
+`DELETE /api/albums/:id`: borra el álbum y responde `204`. Sus tracks salen de las playlists y sus archivos quedan 30 días en la papelera del server.
+
+Ver [decisions/0012](decisions/0012-secciones-prueba-y-borrado.md).
 
 ### Tracks
 

@@ -43,7 +43,7 @@ export function ScanButton() {
         if (error instanceof ApiError && error.code === "scan_in_progress") return;
         toast(
           error instanceof ApiError && error.code === "no_music_dirs"
-            ? "Configurá MELOMANO_MUSIC_DIRS en el server para poder escanear"
+            ? "Configurá las carpetas de música (MELOMANO_MUSIC_DIRS) en el server para poder escanear"
             : `No se pudo iniciar el scan: ${error.message}`,
           { error: true },
         );

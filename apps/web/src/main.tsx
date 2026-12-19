@@ -6,6 +6,7 @@ import { RouterProvider } from "react-router/dom";
 import { Layout } from "./components/Layout";
 import { ToastProvider } from "./components/Toast";
 import "./index.css";
+import { ModeProvider } from "./lib/mode";
 import { AlbumPage } from "./pages/AlbumPage";
 import { AlbumsPage } from "./pages/AlbumsPage";
 import { ArtistPage } from "./pages/ArtistPage";
@@ -56,7 +57,9 @@ createRoot(root).render(
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
         <PlayerProvider>
-          <RouterProvider router={router} />
+          <ModeProvider>
+            <RouterProvider router={router} />
+          </ModeProvider>
         </PlayerProvider>
       </ToastProvider>
     </QueryClientProvider>

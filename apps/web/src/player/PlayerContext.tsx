@@ -43,6 +43,8 @@ export interface Player {
   seek(seconds: number): void;
   move(from: number, to: number): void;
   remove(index: number): void;
+  /** Takes every track of an album out of the queue (it was deleted). */
+  removeAlbum(albumId: number): void;
   clear(): void;
   /** Off → repeat the queue → repeat the track → off. */
   cycleRepeat(): void;
@@ -182,6 +184,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       },
       move: (from, to) => dispatch({ type: "move", from, to }),
       remove: (index) => dispatch({ type: "remove", index }),
+      removeAlbum: (albumId) => dispatch({ type: "removeAlbum", albumId }),
       clear: () => dispatch({ type: "clear" }),
       cycleRepeat: () => dispatch({ type: "setRepeat", repeat: NEXT_REPEAT[state.repeat] }),
     }),
